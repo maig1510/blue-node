@@ -1,0 +1,39 @@
+menu "BME280 Sensor"
+
+    config BME280_I2C_ADDR
+        hex "I2C address"
+        default 0x76
+        range 0x76 0x77
+        help
+            0x76 with the SDO pin tied to GND, which is how most breakout
+            boards (GY-BME280 and similar) are wired; 0x77 with SDO tied to
+            VDDIO.
+
+    config BME280_I2C_SPEED_HZ
+        int "I2C clock (Hz)"
+        default 100000
+        range 10000 400000
+        help
+            The sensor supports up to 3.4 MHz, but 100 kHz is the safe choice
+            for a module on flying leads. Every device on a shared bus is
+            clocked at its own speed per transfer.
+
+    config BME280_I2C_TIMEOUT_MS
+        int "I2C transfer timeout (ms)"
+        default 50
+        range 10 1000
+        help
+            Upper bound for a single I2C transfer to the sensor.
+
+    config BME280_MEASURE_TIMEOUT_MS
+        int "Measurement timeout (ms)"
+        default 50
+        range 20 1000
+        help
+            How long bme280_read() waits for a conversion to finish, on top
+            of the 10 ms it always waits, and how long bme280_init() waits for
+            the sensor to come out of reset. A conversion at the driver's
+            settings takes under 10 ms, so hitting this means the sensor is
+            not working.
+
+endmenu

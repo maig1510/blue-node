@@ -1,0 +1,20 @@
+menu "blue-node board"
+
+    config BLUE_NODE_I2C_SDA_GPIO
+        int "I2C SDA GPIO"
+        default 22
+        range 0 30
+        help
+            SDA of the node's I2C bus, which carries the BME280 environment
+            sensor. On the Waveshare ESP32-C6-Pico GPIO22/23 are the board's
+            own I2C bus: its TCA9554 I/O expander (0x20) and 10k pull-ups
+            already sit there, so the BME280 (0x76) simply joins it.
+
+    config BLUE_NODE_I2C_SCL_GPIO
+        int "I2C SCL GPIO"
+        default 23
+        range 0 30
+        help
+            SCL of the node's I2C bus, see BLUE_NODE_I2C_SDA_GPIO.
+
+endmenu

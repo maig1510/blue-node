@@ -61,6 +61,24 @@
  * in anything it publishes. node_protocol_clear_state() removes the retained
  * state altogether, for a node that is leaving for good.
  *
+ * @section telemetry_payload Telemetry payload contract
+ *
+ * One message per measurement cycle, built by node_protocol_publish_reading():
+ *
+ *     {"distance_mm":842,"temperature_c":12.34,"humidity_pct":71.2,"pressure_hpa":1013.25}
+ *
+ * distance_mm is always present: a cycle without a valid distance publishes
+ * nothing. The three environment fields come from the BME280, a mandatory
+ * part of every node, and are always present together or not at all; their
+ * absence means the environment sensor is faulty, not that the node lacks
+ * one. They ride in the same message as the distance rather than in one of
+ * their own because the backend files each message as one row of the tank's
+ * history and reads the newest row back as "the tank now" - split messages
+ * would leave that row with half of the picture.
+ *
+ * Units are in the field names, as everywhere in blue-node. pressure_hpa is
+ * station pressure, not reduced to sea level.
+ *
  * @section config_payload Config payload contract
  *
  * The backend publishes the config topic retained, so it is a description of
@@ -114,6 +132,7 @@
 #include "esp_err.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /** Topic root used when node_protocol_config_t::root is NULL. */
 #define NODE_PROTOCOL_ROOT_DEFAULT "blue-node"
@@ -134,6 +153,14 @@
  * CONFIG_APP_PROJECT_VER_LEN (32) characters, with room to spare.
  */
 #define NODE_PROTOCOL_STATE_PAYLOAD_SIZE 128
+
+/**
+ * @brief Size of the buffer a telemetry payload is built into.
+ *
+ * The longest @ref telemetry_payload is under 100 characters (five-digit
+ * distance, negative two-digit temperature, four-digit pressure).
+ */
+#define NODE_PROTOCOL_TELEMETRY_PAYLOAD_SIZE 128
 
 /**
  * @brief The four topic categories of the blue-node contract.
@@ -159,6 +186,22 @@ typedef struct
 {
     bool registered; /**< False once the device was removed in the app. Default true. */
 } node_protocol_settings_t;
+
+/**
+ * @brief One measurement cycle, see @ref telemetry_payload.
+ *
+ * Deliberately free of sensor-driver types, so this component stays the
+ * contract and nothing else.
+ */
+typedef struct
+{
+    uint16_t distance_mm; /**< Distance from the sensor face to the water. */
+    bool has_env;         /**< False when the environment sensor failed this cycle;
+                               the three fields below are then ignored. */
+    float temperature_c;  /**< Air temperature in degrees Celsius. */
+    float humidity_pct;   /**< Relative humidity in percent. */
+    float pressure_hpa;   /**< Station pressure in hPa. */
+} node_protocol_reading_t;
 
 /**
  * @brief Callback invoked for each config message that parsed.
@@ -317,6 +360,25 @@ const char *node_protocol_topic(node_topic_t category);
  * @return other                  Propagated from mqtt_manager_publish().
  */
 esp_err_t node_protocol_publish_telemetry(const char *json, int len);
+
+/**
+ * @brief Publish one measurement cycle in the @ref telemetry_payload format.
+ *
+ * Builds the JSON from @p reading and hands it to
+ * node_protocol_publish_telemetry(), so the same QoS 0 / not retained policy
+ * and the same "dropped while offline" behaviour apply.
+ *
+ * @param[in] reading  Measurement to publish. Must not be NULL.
+ *
+ * @return ESP_OK                 Message handed to the client.
+ * @return ESP_ERR_INVALID_ARG    @p reading is NULL, or has_env is set and an
+ *                                 environment value is NaN or infinite.
+ * @return ESP_ERR_INVALID_SIZE   The payload did not fit
+ *                                 NODE_PROTOCOL_TELEMETRY_PAYLOAD_SIZE (a value
+ *                                 far outside any sensor's range).
+ * @return other                  As node_protocol_publish_telemetry().
+ */
+esp_err_t node_protocol_publish_reading(const node_protocol_reading_t *reading);
 
 /**
  * @brief Publish device state to the state topic (QoS 1, retained).

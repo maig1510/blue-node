@@ -4,12 +4,15 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "driver/gpio.h"
+#include "driver/i2c_master.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
 
 #include "a01nyub.h"
+#include "bme280.h"
 #include "mqtt_manager.h"
 #include "node_config.h"
 #include "node_protocol.h"
@@ -25,6 +28,12 @@
 /* How long a fatal error stays visible on the LED before the node restarts. */
 #define ERROR_RESTART_DELAY_MS 5000
 
+/* A BME280 that fails this many reads in a row is dropped and brought up again. */
+#define ENV_MAX_READ_FAILURES 3
+
+/* How often a BME280 that cannot be brought up is tried again. */
+#define ENV_REINIT_INTERVAL_S 30
+
 /**
  * What the node is doing this boot. Decides what a button click means; only
  * written by app_main before the mode starts, read by the button callback.
@@ -39,6 +48,16 @@ typedef enum
 
 static volatile node_mode_t s_mode = MODE_STARTING;
 static a01nyub_t s_sensor;
+
+/* The BME280 and what it takes to keep it running. Only touched by the
+ * measurement loop's task. */
+static struct
+{
+    i2c_master_bus_handle_t bus; /* NULL: no bus, so no environment this boot */
+    bme280_handle_t sensor;      /* NULL: not up, see next_init_us */
+    int failures;                /* consecutive failed reads */
+    int64_t next_init_us;        /* esp_timer time of the next bring-up attempt */
+} s_env;
 
 /* Set on the mqtt event task when the device was removed in the app, acted on
  * by the measurement loop: the client cannot be stopped from its own task. */
@@ -176,6 +195,99 @@ static void decommission(void)
     esp_restart();
 }
 
+/** Bring the BME280 up; on failure schedule the next attempt. */
+static bool env_bring_up(void)
+{
+    s_env.next_init_us = esp_timer_get_time() + ENV_REINIT_INTERVAL_S * 1000000LL;
+    esp_err_t ret = bme280_init(s_env.bus, CONFIG_BME280_I2C_ADDR, &s_env.sensor);
+    if (ret != ESP_OK)
+    {
+        s_env.sensor = NULL;
+        ESP_LOGE(TAG, "Environment sensor unavailable (%s), retrying in %d s",
+                 esp_err_to_name(ret), ENV_REINIT_INTERVAL_S);
+        return false;
+    }
+    s_env.failures = 0;
+    return true;
+}
+
+/**
+ * Set up the I2C bus and the BME280 on it.
+ *
+ * The BME280 is a mandatory part, so not finding it is logged as an error -
+ * but the node carries on measuring the level, which is its main job, and
+ * read_environment() keeps trying to bring the sensor up.
+ */
+static void env_init(void)
+{
+    const i2c_master_bus_config_t bus_cfg = {
+        .i2c_port = -1, /* any free HP I2C controller */
+        .sda_io_num = CONFIG_BLUE_NODE_I2C_SDA_GPIO,
+        .scl_io_num = CONFIG_BLUE_NODE_I2C_SCL_GPIO,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        /* Backup only: the bus wants real pull-ups (the devkit and the
+         * breakout both carry them), the internal ones are ~45k. */
+        .flags.enable_internal_pullup = true,
+    };
+    esp_err_t ret = i2c_new_master_bus(&bus_cfg, &s_env.bus);
+    if (ret != ESP_OK)
+    {
+        /* Wrong pins in menuconfig, not a hardware fault: nothing to retry. */
+        s_env.bus = NULL;
+        ESP_LOGE(TAG, "I2C bus on SDA %d / SCL %d unavailable (%s), no environment readings",
+                 CONFIG_BLUE_NODE_I2C_SDA_GPIO, CONFIG_BLUE_NODE_I2C_SCL_GPIO, esp_err_to_name(ret));
+        return;
+    }
+    env_bring_up();
+}
+
+/**
+ * Add the BME280 readings to @p reading if the sensor delivers.
+ *
+ * A failing sensor is not allowed to cost the tank its level reading: the
+ * caller publishes either way, has_env just stays false, which the backend
+ * records as "no environment" and the app shows as a sensor fault. After
+ * ENV_MAX_READ_FAILURES failed reads in a row the sensor is dropped and
+ * brought up afresh (reset, calibration) - right away, then at most every
+ * ENV_REINIT_INTERVAL_S - which also recovers a connector that came loose.
+ */
+static void read_environment(node_protocol_reading_t *reading)
+{
+    if (!s_env.bus)
+    {
+        return;
+    }
+    if (!s_env.sensor && (esp_timer_get_time() < s_env.next_init_us || !env_bring_up()))
+    {
+        return;
+    }
+
+    bme280_reading_t env;
+    esp_err_t ret = bme280_read(s_env.sensor, &env);
+    if (ret != ESP_OK)
+    {
+        if (++s_env.failures == 1)
+        {
+            ESP_LOGW(TAG, "Environment read failed: %s", esp_err_to_name(ret));
+        }
+        if (s_env.failures >= ENV_MAX_READ_FAILURES)
+        {
+            ESP_LOGE(TAG, "Environment sensor stopped answering, bringing it up again");
+            bme280_deinit(s_env.sensor);
+            s_env.sensor = NULL;
+            s_env.next_init_us = 0;
+        }
+        return;
+    }
+
+    s_env.failures = 0;
+    reading->has_env = true;
+    reading->temperature_c = env.temperature_c;
+    reading->humidity_pct = env.humidity_pct;
+    reading->pressure_hpa = env.pressure_hpa;
+}
+
 /**
  * Pairing mode: one BLE window, then a restart into whatever it produced.
  * Only returns if the node is still unprovisioned and nobody paired.
@@ -257,6 +369,7 @@ static void run_node(void)
     s_sensor.read_mode = A01NYUB_READ_CONTINUOUS;
 
     ESP_ERROR_CHECK(a01nyub_init(&s_sensor));
+    env_init();
 
     uint16_t distance;
 
@@ -271,11 +384,22 @@ static void run_node(void)
 
         if (ret == ESP_OK)
         {
-            ESP_LOGI(TAG, "Distance: %d mm  (%.1f cm)", distance, distance / 10.0f);
+            /* Environment only alongside a valid distance: every message is
+             * one row of the tank's history (see node_protocol.h). */
+            node_protocol_reading_t reading = {.distance_mm = distance};
+            read_environment(&reading);
 
-            char payload[32];
-            int len = snprintf(payload, sizeof(payload), "{\"distance_mm\":%u}", distance);
-            node_protocol_publish_telemetry(payload, len);
+            if (reading.has_env)
+            {
+                ESP_LOGI(TAG, "Distance: %u mm, %.2f degC, %.1f %%RH, %.2f hPa", distance,
+                         (double)reading.temperature_c, (double)reading.humidity_pct,
+                         (double)reading.pressure_hpa);
+            }
+            else
+            {
+                ESP_LOGI(TAG, "Distance: %u mm, no environment", distance);
+            }
+            node_protocol_publish_reading(&reading);
         }
         else if (ret == ESP_ERR_INVALID_STATE)
         {

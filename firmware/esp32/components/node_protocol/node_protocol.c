@@ -16,6 +16,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -305,6 +306,43 @@ const char *node_protocol_topic(node_topic_t category)
 esp_err_t node_protocol_publish_telemetry(const char *json, int len)
 {
     return publish(NODE_TOPIC_TELEMETRY, json, len, 0, 0);
+}
+
+esp_err_t node_protocol_publish_reading(const node_protocol_reading_t *reading)
+{
+    ESP_RETURN_ON_FALSE(reading, ESP_ERR_INVALID_ARG, TAG, "reading is NULL");
+    /* printf renders these as "nan"/"inf", which is not JSON: the backend
+     * would drop the whole message, distance included. */
+    ESP_RETURN_ON_FALSE(!reading->has_env || (isfinite(reading->temperature_c) &&
+                                              isfinite(reading->humidity_pct) &&
+                                              isfinite(reading->pressure_hpa)),
+                        ESP_ERR_INVALID_ARG, TAG, "environment values must be finite");
+
+    char payload[NODE_PROTOCOL_TELEMETRY_PAYLOAD_SIZE];
+    int len;
+    if (reading->has_env)
+    {
+        /* Resolution matches the sensor's: 0.01 degC, about 0.1 %RH, 0.01 hPa
+         * (it resolves ~0.2 Pa at oversampling x1). */
+        len = snprintf(payload, sizeof(payload),
+                       "{\"distance_mm\":%u,\"temperature_c\":%.2f,\"humidity_pct\":%.1f,"
+                       "\"pressure_hpa\":%.2f}",
+                       (unsigned)reading->distance_mm, (double)reading->temperature_c,
+                       (double)reading->humidity_pct, (double)reading->pressure_hpa);
+    }
+    else
+    {
+        len = snprintf(payload, sizeof(payload), "{\"distance_mm\":%u}", (unsigned)reading->distance_mm);
+    }
+
+    /* A truncated payload is invalid JSON the backend would drop. Only an
+     * absurdly large value could overflow the buffer, so this is a guard, not
+     * a code path. */
+    if (len <= 0 || len >= (int)sizeof(payload))
+    {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return node_protocol_publish_telemetry(payload, len);
 }
 
 esp_err_t node_protocol_publish_state(const char *json, int len)
