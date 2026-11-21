@@ -152,7 +152,16 @@ class _TankDetailScreenState extends State<TankDetailScreen>
               Center(child: _buildLevel(context)),
               if (_level != null) ...[
                 const SizedBox(height: 16),
-                Center(child: tankLevelChip(_level)),
+                Center(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      tankLevelChip(_level),
+                      if (_level!.environment?.isFreezing ?? false) frostChip(),
+                    ],
+                  ),
+                ),
               ],
               const SizedBox(height: 24),
               _Section(
@@ -178,6 +187,20 @@ class _TankDetailScreenState extends State<TankDetailScreen>
                     ('Vzdialenosť senzora', '${_level!.distanceMm} mm'),
                     ('Čas', _formatTime(_level!.time)),
                   ],
+                ),
+                const SizedBox(height: 16),
+                _Section(
+                  title: 'Prostredie',
+                  rows: switch (_level!.environment) {
+                    final env? => [
+                      ('Teplota', env.temperatureLabel),
+                      ('Vlhkosť', env.humidityLabel),
+                      ('Tlak', env.pressureLabel),
+                    ],
+                    // Every node has a BME280: no values is a fault, so say so
+                    // rather than hide the section.
+                    null => [('Senzor prostredia', 'neodpovedá')],
+                  },
                 ),
               ],
               const SizedBox(height: 16),

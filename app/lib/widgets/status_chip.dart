@@ -85,6 +85,12 @@ StatusChip deviceStatusChip(bool isOnline) {
       : const StatusChip.warning(icon: Icons.wifi_off, label: 'Offline');
 }
 
+/// Frost at the tank, see [Environment.frostThresholdC]. Only ever shown, never
+/// replaced by an "all fine" chip: warm weather is not news.
+StatusChip frostChip() {
+  return const StatusChip.warning(icon: Icons.ac_unit, label: 'Mráz');
+}
+
 /// An icon inside a tinted round badge, for list leading slots and empty states.
 class IconBadge extends StatelessWidget {
   const IconBadge({

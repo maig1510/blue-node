@@ -349,10 +349,39 @@ class _ReadingCard extends StatelessWidget {
                   color: theme.colorScheme.outline,
                 ),
               ),
+              if (reading != null) ...[
+                const SizedBox(height: 16),
+                _EnvironmentLine(environment: reading!.environment),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The BME280 values of the newest reading. Shown while the node is being set
+/// up, so a sensor that does not answer is noticed before the node is mounted.
+class _EnvironmentLine extends StatelessWidget {
+  const _EnvironmentLine({required this.environment});
+
+  final Environment? environment;
+
+  @override
+  Widget build(BuildContext context) {
+    final environment = this.environment;
+    if (environment == null) {
+      // Every node has a BME280, so its silence is a fault worth a warning.
+      return const StatusChip.warning(
+        icon: Icons.sensors_off_outlined,
+        label: 'Senzor prostredia nehlási hodnoty',
+      );
+    }
+    return Text(
+      '${environment.temperatureLabel} · ${environment.humidityLabel} · '
+      '${environment.pressureLabel}',
+      style: Theme.of(context).textTheme.bodyMedium,
     );
   }
 }
