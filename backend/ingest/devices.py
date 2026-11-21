@@ -19,6 +19,8 @@ import logging
 import os
 import time
 
+from telemetry import Reading
+
 log = logging.getLogger("ingest.devices")
 
 # How often a device's own row may be written from telemetry (newest reading
@@ -32,11 +34,16 @@ UNKNOWN_LOG_INTERVAL_S = float(os.getenv("UNKNOWN_LOG_INTERVAL_S", "60"))
 
 RESOLVE_SQL = "SELECT id, tank_id, sensor_offset_mm FROM devices WHERE node_id = %s"
 
+# The environment is written even when it is NULL: the newest reading came
+# without one, so the device must stop showing an older one as current.
 READING_SQL = """
     UPDATE devices SET
-        last_distance_mm = %s,
-        last_reading_at  = now(),
-        last_seen_at     = now()
+        last_distance_mm   = %s,
+        last_temperature_c = %s,
+        last_humidity_pct  = %s,
+        last_pressure_hpa  = %s,
+        last_reading_at    = now(),
+        last_seen_at       = now()
     WHERE id = %s
 """
 
@@ -91,7 +98,7 @@ def resolve(conn, node_id: str) -> tuple[int, int | None, int] | None:
         return cur.fetchone()
 
 
-def record_reading(conn, device_id: int, distance_mm: int | None):
+def record_reading(conn, device_id: int, reading: Reading):
     """Store the newest reading on the device row (and bump last_seen_at).
 
     At most once per DEVICE_UPDATE_INTERVAL_S per device; the readings in
@@ -103,7 +110,16 @@ def record_reading(conn, device_id: int, distance_mm: int | None):
         return
 
     with conn.cursor() as cur:
-        cur.execute(READING_SQL, (distance_mm, device_id))
+        cur.execute(
+            READING_SQL,
+            (
+                reading.distance_mm,
+                reading.temperature_c,
+                reading.humidity_pct,
+                reading.pressure_hpa,
+                device_id,
+            ),
+        )
     _touched[device_id] = now
 
 

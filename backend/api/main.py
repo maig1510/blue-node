@@ -36,6 +36,7 @@ from models import (
     DeviceCreate,
     DeviceRegistration,
     DeviceUpdate,
+    Environment,
     Reading,
     Tank,
     TankCreate,
@@ -59,11 +60,12 @@ DEVICE_COLUMNS = """
 TANK_COLUMNS = "id, name, shape, height_cm, dimensions, created_at, updated_at"
 
 # The tank's newest reading, with the offset of the sensor that took it - a
-# sensor swapped in since may hang at another height. ORDER BY time DESC walks
-# the (tank_id, time DESC) index backwards and LIMIT 1 stops after the first
-# row, so this stays cheap as the hypertable grows.
+# sensor swapped in since may hang at another height - and the environment
+# measured with it. ORDER BY time DESC walks the (tank_id, time DESC) index
+# backwards and LIMIT 1 stops after the first row, so this stays cheap as the
+# hypertable grows.
 TANK_LEVEL_SQL = """
-    SELECT distance_mm, sensor_offset_mm, time
+    SELECT distance_mm, sensor_offset_mm, time, temperature_c, humidity_pct, pressure_hpa
     FROM telemetry
     WHERE tank_id = %s
     ORDER BY time DESC
@@ -73,7 +75,9 @@ TANK_LEVEL_SQL = """
 # The device's newest reading lives on its own row: unassigned sensors have no
 # telemetry, and they are exactly the ones being set up and watched.
 DEVICE_LATEST_SQL = """
-    SELECT id AS device_id, last_distance_mm AS distance_mm, last_reading_at AS time
+    SELECT id AS device_id, last_distance_mm AS distance_mm, last_reading_at AS time,
+           last_temperature_c AS temperature_c, last_humidity_pct AS humidity_pct,
+           last_pressure_hpa AS pressure_hpa
     FROM devices
     WHERE id = %s AND last_reading_at IS NOT NULL
 """
@@ -257,7 +261,12 @@ def device_latest(device_id: int):
                 raise HTTPException(
                     status_code=404, detail=f"device {device_id} has no readings yet"
                 )
-            return row
+            return Reading(
+                device_id=row["device_id"],
+                distance_mm=row["distance_mm"],
+                time=row["time"],
+                environment=Environment.from_row(row),
+            )
 
 
 @app.post("/tanks", response_model=Tank, status_code=201)
@@ -394,5 +403,6 @@ def tank_level_now(tank_id: int):
                 device_id=sensor["id"] if sensor else None,
                 distance_mm=row["distance_mm"],
                 time=row["time"],
+                environment=Environment.from_row(row),
                 **level,
             )

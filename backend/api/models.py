@@ -137,11 +137,39 @@ class TankUpdate(BaseModel):
     dimensions: dict | None = None
 
 
+class Environment(BaseModel):
+    """The air around the tank at the moment of a reading, from the node's BME280.
+
+    Every node carries the sensor, so a reading without an environment
+    (the field is null where this model is used) means the sensor is faulty.
+    """
+
+    temperature_c: float
+    humidity_pct: float
+    pressure_hpa: float
+
+    @classmethod
+    def from_row(cls, row: dict) -> "Environment | None":
+        """Build from a row with temperature_c, humidity_pct and pressure_hpa columns.
+
+        The database keeps the three all-or-nothing (CHECK constraints in
+        init.sql), so testing one of them is enough.
+        """
+        if row["temperature_c"] is None:
+            return None
+        return cls(
+            temperature_c=row["temperature_c"],
+            humidity_pct=row["humidity_pct"],
+            pressure_hpa=row["pressure_hpa"],
+        )
+
+
 class TankLevel(BaseModel):
     """A tank's fill state, derived from its newest reading.
 
     device_id is the sensor assigned to the tank now - null when it has none,
     in which case the level is the last one known from the tank's history.
+    environment comes from the same reading as the level.
     """
 
     tank_id: int
@@ -152,6 +180,7 @@ class TankLevel(BaseModel):
     percent: float
     volume_l: float
     capacity_l: float
+    environment: Environment | None = None
 
 
 class Reading(BaseModel):
@@ -160,3 +189,4 @@ class Reading(BaseModel):
     device_id: int
     distance_mm: int | None = None
     time: datetime
+    environment: Environment | None = None

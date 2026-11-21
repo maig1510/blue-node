@@ -2,9 +2,10 @@
 
 Subscribes to two topics of every node:
 
-  - blue-node/+/telemetry: the reading becomes a row of the tank's history in
-    the `telemetry` hypertable, if the node is assigned to a tank, and the
-    node's newest reading on its `devices` row either way
+  - blue-node/+/telemetry: the reading (distance and environment, see
+    telemetry.py) becomes a row of the tank's history in the `telemetry`
+    hypertable, if the node is assigned to a tank, and the node's newest
+    reading on its `devices` row either way
   - blue-node/+/state, which keeps the `devices` row up to date (online flag,
     firmware version)
 
@@ -22,6 +23,7 @@ import paho.mqtt.client as mqtt
 import psycopg
 
 import devices
+import telemetry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ingest")
@@ -35,10 +37,12 @@ PG_DSN = os.getenv("PG_DSN", "postgresql://blue:blue@timescaledb:5432/bluenode")
 # The history belongs to the tank (see the telemetry comment in init.sql):
 # tank_id and the sensor's offset come from the device row as it is at this
 # moment, looked up per message, so a PATCH in the app takes effect with the
-# very next reading.
+# very next reading. The environment goes into the same row: it describes the
+# tank's surroundings at the moment of this reading.
 INSERT_SQL = """
-    INSERT INTO telemetry (tank_id, distance_mm, sensor_offset_mm)
-    VALUES (%s, %s, %s)
+    INSERT INTO telemetry (tank_id, distance_mm, sensor_offset_mm,
+                           temperature_c, humidity_pct, pressure_hpa)
+    VALUES (%s, %s, %s, %s, %s, %s)
 """
 
 
@@ -78,7 +82,7 @@ def on_disconnect(client, userdata, flags, reason_code, properties):
 
 
 def handle_telemetry(conn, node_id, payload):
-    distance_mm = payload.get("distance_mm")
+    reading = telemetry.parse(payload)
 
     device = devices.resolve(conn, node_id)
     if device is None:
@@ -89,9 +93,19 @@ def handle_telemetry(conn, node_id, payload):
     # A node without a tank has no history, only its newest reading below.
     if tank_id is not None:
         with conn.cursor() as cur:
-            cur.execute(INSERT_SQL, (tank_id, distance_mm, sensor_offset_mm))
-    devices.record_reading(conn, device_id, distance_mm)
-    log.debug("%s distance_mm=%s tank=%s", node_id, distance_mm, tank_id)
+            cur.execute(
+                INSERT_SQL,
+                (
+                    tank_id,
+                    reading.distance_mm,
+                    sensor_offset_mm,
+                    reading.temperature_c,
+                    reading.humidity_pct,
+                    reading.pressure_hpa,
+                ),
+            )
+    devices.record_reading(conn, device_id, reading)
+    log.debug("%s %s tank=%s", node_id, reading, tank_id)
 
 
 def handle_state(conn, node_id, payload):

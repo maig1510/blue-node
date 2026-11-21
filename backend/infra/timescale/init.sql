@@ -97,12 +97,24 @@ CREATE TABLE devices (
     -- measures while it is being set up (offset, mounting). Written by ingest
     -- together with last_seen_at, so it can lag a few seconds behind.
     last_distance_mm INTEGER,
-    last_reading_at  TIMESTAMPTZ
+    last_reading_at  TIMESTAMPTZ,
+
+    -- The environment of that same newest reading (BME280, see the
+    -- environment note at telemetry below). All three NULL when the reading
+    -- came without one: the sensor is faulty.
+    last_temperature_c REAL,
+    last_humidity_pct  REAL,
+    last_pressure_hpa  REAL,
+
+    CONSTRAINT devices_environment_complete CHECK (
+        (last_temperature_c IS NULL) = (last_humidity_pct IS NULL) AND
+        (last_temperature_c IS NULL) = (last_pressure_hpa IS NULL)
+    )
 );
 
--- A tank's measurement history. One column per telemetry field: the firmware
--- sends only distance_mm (see node_protocol.h for the topic layout); add a
--- column here and to the INSERT in ingest/main.py as the payload grows.
+-- A tank's measurement history. One column per telemetry field (see the
+-- telemetry payload contract in node_protocol.h); add a column here and to
+-- the INSERT in ingest/main.py as the payload grows.
 --
 -- "time" is broker-arrival time: the node sends no timestamp of its own.
 --
@@ -118,6 +130,15 @@ CREATE TABLE devices (
 -- offset, so without the snapshot a replacement sensor mounted at another
 -- height would silently rewrite the meaning of every older row.
 --
+-- The environment - air temperature, relative humidity and station
+-- pressure from the BME280 every node carries - belongs to the tank for the
+-- same reason the distance does: it describes the place the tank stands,
+-- and outlives any one sensor. It arrives in the same message as the
+-- distance and lands in the same row, so the newest row is always the whole
+-- picture. Unlike the distance it needs no offset snapshot: where the sensor
+-- is mounted does not change what it means. The three are NULL together when
+-- the node's BME280 is faulty, never one at a time (the CHECK below).
+--
 -- ON DELETE CASCADE: deleting a tank deletes its history with it. A foreign
 -- key FROM a hypertable TO a plain table is supported by TimescaleDB (the
 -- reverse direction is not, which is why tanks must never reference
@@ -126,7 +147,15 @@ CREATE TABLE telemetry (
     time             TIMESTAMPTZ NOT NULL DEFAULT now(),
     tank_id          BIGINT      NOT NULL REFERENCES tanks(id) ON DELETE CASCADE,
     distance_mm      INTEGER,
-    sensor_offset_mm INTEGER     NOT NULL
+    sensor_offset_mm INTEGER     NOT NULL,
+    temperature_c    REAL,
+    humidity_pct     REAL,
+    pressure_hpa     REAL,
+
+    CONSTRAINT telemetry_environment_complete CHECK (
+        (temperature_c IS NULL) = (humidity_pct IS NULL) AND
+        (temperature_c IS NULL) = (pressure_hpa IS NULL)
+    )
 );
 
 
