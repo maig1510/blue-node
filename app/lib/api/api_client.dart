@@ -104,6 +104,10 @@ class ApiClient {
             as Map<String, dynamic>,
       );
 
+  /// Remove a device; 204. The node is told through the broker and resets
+  /// itself, the tank keeps its history.
+  Future<void> deleteDevice(int id) => _send('DELETE', '/devices/$id');
+
   Future<Reading> deviceLatest(int id) async => Reading.fromJson(
     await _send('GET', '/devices/$id/latest') as Map<String, dynamic>,
   );

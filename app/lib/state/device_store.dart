@@ -23,7 +23,8 @@ class DeviceStore extends ChangeNotifier {
     return null;
   }
 
-  /// Every device assigned to one tank. Usually one, but nothing stops two.
+  /// The devices assigned to one tank: at most one, since the backend keeps
+  /// devices.tank_id unique, but a list so callers need no null check.
   List<Device> forTank(int tankId) =>
       devices.where((device) => device.tankId == tankId).toList();
 
@@ -80,6 +81,14 @@ class DeviceStore extends ChangeNotifier {
     ];
     notifyListeners();
     return updated;
+  }
+
+  /// Remove a device. The backend tells the node (it goes back to factory
+  /// settings) and keeps the tank's history; here it just leaves the list.
+  Future<void> delete(int id) async {
+    await _api.deleteDevice(id);
+    devices = devices.where((device) => device.id != id).toList();
+    notifyListeners();
   }
 
   /// Point a device at a tank, or at nothing when [tankId] is null.

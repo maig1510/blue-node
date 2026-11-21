@@ -16,8 +16,9 @@ class TankLevel {
 
   final int tankId;
 
-  /// The device whose reading this came from.
-  final int deviceId;
+  /// The sensor assigned to the tank now, or null when it has none - the level
+  /// is then the last one known from the tank's history.
+  final int? deviceId;
 
   /// Raw sensor reading: distance from the sensor face down to the water.
   final int distanceMm;
@@ -42,7 +43,7 @@ class TankLevel {
 
   factory TankLevel.fromJson(Map<String, dynamic> json) => TankLevel(
     tankId: json['tank_id'] as int,
-    deviceId: json['device_id'] as int,
+    deviceId: json['device_id'] as int?,
     distanceMm: json['distance_mm'] as int,
     time: DateTime.parse(json['time'] as String),
     waterHeightMm: (json['water_height_mm'] as num).toDouble(),

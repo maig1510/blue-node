@@ -72,7 +72,7 @@ class _TankDetailScreenState extends State<TankDetailScreen>
       builder: (context) => AlertDialog(
         title: const Text('Zmazať nádrž?'),
         content: Text(
-          '„${tank.name}" sa zmaže natrvalo. '
+          '„${tank.name}" sa zmaže natrvalo aj s históriou meraní. '
           'Priradený senzor zostane, len sa uvoľní.',
         ),
         actions: [

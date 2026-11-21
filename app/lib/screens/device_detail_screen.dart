@@ -77,7 +77,11 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
   Future<void> _save(Device device, int? tankId) async {
     final offset = int.tryParse(_offsetController.text.trim());
     if (offset == null || offset < 0) {
-      showMessage(context, 'Posun senzora musí byť celé číslo ≥ 0', isError: true);
+      showMessage(
+        context,
+        'Posun senzora musí byť celé číslo ≥ 0',
+        isError: true,
+      );
       return;
     }
 
@@ -96,9 +100,57 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
       showMessage(context, 'Uložené');
     } on ApiException catch (e) {
       if (!mounted) return;
-      showMessage(context, e.message, isError: true);
+      // 409: devices.tank_id is unique - the tank got another sensor in the
+      // meantime (the dropdown already greys out the ones it knows about).
+      final message = e.statusCode == 409
+          ? 'Táto nádrž už má iný senzor. Najprv ho z nej odober.'
+          : e.message;
+      showMessage(context, message, isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _confirmDelete(Device device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Odstrániť zariadenie?'),
+        content: Text(
+          '„${device.label}" sa odstráni a vráti do továrenského nastavenia. '
+          'Znova ho pridáš tlačidlom Pridať. História meraní nádrže zostane.'
+          // The node learns it from a retained message, whenever it is next
+          // online - worth saying, or "removed" looks like it did nothing.
+          '${device.isOnline ? '' : '\n\nZariadenie je teraz offline - vymaže '
+                    'sa, keď sa najbližšie pripojí.'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Zrušiť'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Odstrániť'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    // Stop the timer first: the device is about to stop existing, and a poll
+    // landing after the delete would show a spurious error.
+    stopPolling();
+    final devices = context.read<DeviceStore>();
+    try {
+      await devices.delete(device.id);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showMessage(context, e.message, isError: true);
+      startPolling();
     }
   }
 
@@ -108,12 +160,23 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
       builder: (context, deviceStore, tankStore, _) {
         final device = deviceStore.byId(widget.deviceId);
         if (device == null) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         if (!_initialised) _fillForm(device);
 
         return Scaffold(
-          appBar: AppBar(title: Text(device.label)),
+          appBar: AppBar(
+            title: Text(device.label),
+            actions: [
+              IconButton(
+                onPressed: () => _confirmDelete(device),
+                icon: const Icon(Icons.delete_outline),
+                tooltip: 'Odstrániť',
+              ),
+            ],
+          ),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -122,7 +185,10 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
 
               Row(
                 children: [
-                  Text('Identita', style: Theme.of(context).textTheme.titleSmall),
+                  Text(
+                    'Identita',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                   const Spacer(),
                   deviceStatusChip(device.isOnline),
                 ],
@@ -158,7 +224,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Žiadna')),
                   for (final tank in tankStore.tanks)
-                    DropdownMenuItem(value: tank.id, child: Text(tank.name)),
+                    _tankItem(tank.id, tank.name, deviceStore, device),
                 ],
                 onChanged: (tankId) => _save(device, tankId),
               ),
@@ -170,7 +236,8 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
                   labelText: 'Posun senzora',
                   // This number decides whether the level is right at all, so
                   // it is worth spelling out rather than labelling "offset".
-                  helperText: 'Koľko mm nad hornou hranou nádrže je čelo senzora',
+                  helperText:
+                      'Koľko mm nad hornou hranou nádrže je čelo senzora',
                   helperMaxLines: 2,
                   suffixText: 'mm',
                   border: OutlineInputBorder(),
@@ -195,6 +262,27 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
           ),
         );
       },
+    );
+  }
+
+  /// A tank to pick, greyed out when another sensor already watches it: a
+  /// tank has at most one (devices.tank_id is unique in the backend).
+  DropdownMenuItem<int?> _tankItem(
+    int tankId,
+    String tankName,
+    DeviceStore devices,
+    Device device,
+  ) {
+    final holder = devices
+        .forTank(tankId)
+        .where((other) => other.id != device.id)
+        .firstOrNull;
+    return DropdownMenuItem(
+      value: tankId,
+      enabled: holder == null,
+      child: Text(
+        holder == null ? tankName : '$tankName (senzor ${holder.label})',
+      ),
     );
   }
 
