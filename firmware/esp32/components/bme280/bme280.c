@@ -101,10 +101,17 @@ static esp_err_t write_pairs(i2c_master_dev_handle_t i2c, const uint8_t *pairs, 
     return i2c_master_transmit(i2c, pairs, len, CONFIG_BME280_I2C_TIMEOUT_MS);
 }
 
-/** Sleep at least @p ms. pdMS_TO_TICKS() rounds down, and a delay of n ticks can be up to one tick short. */
+/**
+ * @brief Sleep at least @p ms.
+ *
+ * vTaskDelay(n) ends at the n-th tick interrupt, and the first one can come
+ * right away, so round up to whole ticks and add one. pdMS_TO_TICKS() would
+ * round down: at 100 Hz it turns the 2 ms after a reset into zero ticks, and
+ * the sensor would be read while it is still starting up.
+ */
 static void sleep_at_least_ms(uint32_t ms)
 {
-    vTaskDelay(pdMS_TO_TICKS(ms) + 1);
+    vTaskDelay((ms + portTICK_PERIOD_MS - 1) / portTICK_PERIOD_MS + 1);
 }
 
 /**
@@ -139,8 +146,17 @@ static esp_err_t read_calibration(i2c_master_dev_handle_t i2c, calib_t *c)
 {
     uint8_t tp[CALIB_TP_LEN];
     uint8_t h[CALIB_H_LEN];
-    ESP_RETURN_ON_ERROR(read_regs(i2c, REG_CALIB_TP, tp, sizeof(tp)), TAG, "calibration read failed");
-    ESP_RETURN_ON_ERROR(read_regs(i2c, REG_CALIB_H, h, sizeof(h)), TAG, "calibration read failed");
+    /* No logging here: bme280_init() reports the failure. */
+    esp_err_t ret = read_regs(i2c, REG_CALIB_TP, tp, sizeof(tp));
+    if (ret != ESP_OK)
+    {
+        return ret;
+    }
+    ret = read_regs(i2c, REG_CALIB_H, h, sizeof(h));
+    if (ret != ESP_OK)
+    {
+        return ret;
+    }
 
     /* Little-endian words, datasheet table 16. */
 #define U16(b, i) ((uint16_t)((b)[(i) + 1] << 8 | (b)[i]))
