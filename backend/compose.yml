@@ -52,7 +52,7 @@ services:
       MQTT_PORT: "1883"
       MQTT_TELEMETRY_TOPIC: "blue-node/+/telemetry"
       MQTT_STATE_TOPIC: "blue-node/+/state"
-      LAST_SEEN_INTERVAL_S: "30"
+      DEVICE_UPDATE_INTERVAL_S: "5"
       PG_DSN: postgresql://blue:blue@timescaledb:5432/bluenode
 
     depends_on:
@@ -72,12 +72,17 @@ services:
       # Handed to nodes during onboarding, so it must be the broker as seen
       # from the WiFi (this host's LAN address), not the compose service name.
       MQTT_PUBLIC_URI: mqtt://192.168.100.129:1883
+      # The broker as the api itself reaches it, for the retained config it
+      # leaves for nodes on registration and removal (see api/broker.py).
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
 
     ports:
       - "8000:8000"
 
     depends_on:
       - timescaledb
+      - mosquitto
 
   pgadmin:
     image: dpage/pgadmin4

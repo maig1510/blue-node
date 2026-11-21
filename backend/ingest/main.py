@@ -2,7 +2,9 @@
 
 Subscribes to two topics of every node:
 
-  - blue-node/+/telemetry, one row per message into the `telemetry` hypertable
+  - blue-node/+/telemetry: the reading becomes a row of the tank's history in
+    the `telemetry` hypertable, if the node is assigned to a tank, and the
+    node's newest reading on its `devices` row either way
   - blue-node/+/state, which keeps the `devices` row up to date (online flag,
     firmware version)
 
@@ -30,15 +32,13 @@ MQTT_TELEMETRY_TOPIC = os.getenv("MQTT_TELEMETRY_TOPIC", "blue-node/+/telemetry"
 MQTT_STATE_TOPIC = os.getenv("MQTT_STATE_TOPIC", "blue-node/+/state")
 PG_DSN = os.getenv("PG_DSN", "postgresql://blue:blue@timescaledb:5432/bluenode")
 
-# Resolves the device and snapshots the tank it is assigned to in the same
-# statement: tank_id is always the assignment at the moment the reading
-# arrived (see the telemetry comment in init.sql), with no cache that a PATCH
-# in the app could leave stale. An unregistered node_id selects nothing, so
-# nothing is inserted and RETURNING comes back empty.
+# The history belongs to the tank (see the telemetry comment in init.sql):
+# tank_id and the sensor's offset come from the device row as it is at this
+# moment, looked up per message, so a PATCH in the app takes effect with the
+# very next reading.
 INSERT_SQL = """
-    INSERT INTO telemetry (device_id, tank_id, distance_mm)
-    SELECT id, tank_id, %s FROM devices WHERE node_id = %s
-    RETURNING device_id
+    INSERT INTO telemetry (tank_id, distance_mm, sensor_offset_mm)
+    VALUES (%s, %s, %s)
 """
 
 
@@ -80,17 +80,18 @@ def on_disconnect(client, userdata, flags, reason_code, properties):
 def handle_telemetry(conn, node_id, payload):
     distance_mm = payload.get("distance_mm")
 
-    with conn.cursor() as cur:
-        cur.execute(INSERT_SQL, (distance_mm, node_id))
-        row = cur.fetchone()
-
-    if row is None:
+    device = devices.resolve(conn, node_id)
+    if device is None:
         devices.note_unknown(node_id, "telemetry")
         return
 
-    (device_id,) = row
-    devices.touch_last_seen(conn, device_id)
-    log.debug("%s distance_mm=%s", node_id, distance_mm)
+    device_id, tank_id, sensor_offset_mm = device
+    # A node without a tank has no history, only its newest reading below.
+    if tank_id is not None:
+        with conn.cursor() as cur:
+            cur.execute(INSERT_SQL, (tank_id, distance_mm, sensor_offset_mm))
+    devices.record_reading(conn, device_id, distance_mm)
+    log.debug("%s distance_mm=%s tank=%s", node_id, distance_mm, tank_id)
 
 
 def handle_state(conn, node_id, payload):

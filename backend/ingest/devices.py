@@ -7,10 +7,9 @@ that skipped onboarding, a stale simulator, a retained message left over from
 an older schema - is dropped here, and logged once per UNKNOWN_LOG_INTERVAL_S
 so a node publishing every second cannot flood the log.
 
-There is no node_id -> devices.id cache: telemetry resolves the device inside
-its own INSERT (see main.py), so a lookup costs nothing extra, and there is
-nothing to go stale when a device is reassigned to another tank or, later,
-removed.
+There is no node_id -> devices.id cache: every message looks its device up
+afresh (see resolve()), so there is nothing to go stale when a device is
+reassigned to another tank, its offset changes, or it is removed.
 
 Every function takes the connection as an argument rather than holding one:
 main.py owns the connection and replaces it when Postgres goes away.
@@ -22,15 +21,24 @@ import time
 
 log = logging.getLogger("ingest.devices")
 
-# How often last_seen_at may be written per device. Telemetry arrives once a
-# second, and an UPDATE per message would be almost entirely write amplification
-# for a field nobody reads at that resolution.
-LAST_SEEN_INTERVAL_S = float(os.getenv("LAST_SEEN_INTERVAL_S", "30"))
+# How often a device's own row may be written from telemetry (newest reading
+# and last_seen_at). Telemetry arrives once a second, and an UPDATE per
+# message would be almost entirely write amplification; the app polls the
+# device's reading every 3 s, so a few seconds of lag cost nothing.
+DEVICE_UPDATE_INTERVAL_S = float(os.getenv("DEVICE_UPDATE_INTERVAL_S", "5"))
 
 # How often a message from the same unregistered node may be logged.
 UNKNOWN_LOG_INTERVAL_S = float(os.getenv("UNKNOWN_LOG_INTERVAL_S", "60"))
 
-TOUCH_SQL = "UPDATE devices SET last_seen_at = now() WHERE id = %s"
+RESOLVE_SQL = "SELECT id, tank_id, sensor_offset_mm FROM devices WHERE node_id = %s"
+
+READING_SQL = """
+    UPDATE devices SET
+        last_distance_mm = %s,
+        last_reading_at  = now(),
+        last_seen_at     = now()
+    WHERE id = %s
+"""
 
 # UPDATE, never INSERT: a state message must not bring an unregistered node
 # into existence. COALESCE so a payload without fw (the broker-published
@@ -46,7 +54,7 @@ STATE_SQL = """
     RETURNING id
 """
 
-# devices.id -> monotonic timestamp of the last last_seen_at write.
+# devices.id -> monotonic timestamp of the last write to that device's row.
 _touched: dict[int, float] = {}
 
 # node_id -> monotonic timestamp of the last "unknown node" log line.
@@ -73,15 +81,29 @@ def note_unknown(node_id: str, category: str):
     log.warning("Dropping %s from unregistered node %s (not onboarded)", category, node_id)
 
 
-def touch_last_seen(conn, device_id: int):
-    """Bump last_seen_at, at most once per LAST_SEEN_INTERVAL_S per device."""
+def resolve(conn, node_id: str) -> tuple[int, int | None, int] | None:
+    """Look a node up: (devices.id, tank_id, sensor_offset_mm), or None.
+
+    None means the node is not registered; the caller drops the message.
+    """
+    with conn.cursor() as cur:
+        cur.execute(RESOLVE_SQL, (node_id,))
+        return cur.fetchone()
+
+
+def record_reading(conn, device_id: int, distance_mm: int | None):
+    """Store the newest reading on the device row (and bump last_seen_at).
+
+    At most once per DEVICE_UPDATE_INTERVAL_S per device; the readings in
+    between only reach the tank history, if the node has a tank.
+    """
     now = time.monotonic()
     last = _touched.get(device_id)
-    if last is not None and now - last < LAST_SEEN_INTERVAL_S:
+    if last is not None and now - last < DEVICE_UPDATE_INTERVAL_S:
         return
 
     with conn.cursor() as cur:
-        cur.execute(TOUCH_SQL, (device_id,))
+        cur.execute(READING_SQL, (distance_mm, device_id))
     _touched[device_id] = now
 
 
@@ -105,7 +127,7 @@ def apply_state(conn, node_id: str, status: str, firmware: str | None) -> int | 
         return None
 
     (device_id,) = row
-    # The row was just written, so telemetry need not write it again right away.
-    _touched[device_id] = time.monotonic()
+    # No _touched bookkeeping here: this wrote last_seen_at but not the newest
+    # reading, so the next telemetry message should still record its reading.
     log.info("Device %s (id %s) is %s", node_id, device_id, status)
     return device_id

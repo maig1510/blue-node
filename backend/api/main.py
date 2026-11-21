@@ -2,18 +2,18 @@
 
 Telemetry is read-only here - the ingest side owns those writes. What this API
 owns is everything no machine can know by itself: which devices exist at all
-(registered during onboarding), a device's name, which tank it watches, how
-high above the rim it is mounted, and the tanks themselves.
+(registered during onboarding, removed again on request), a device's name,
+which tank it watches, how high above the rim it is mounted, and the tanks
+themselves.
 
-Error conventions differ on purpose:
+Measurements belong to tanks, not devices (see telemetry in init.sql): a
+tank's level comes from its own history, a device only carries its newest
+reading, and a tank has at most one sensor at a time.
 
-  - GET /latest keeps its original behaviour of answering 200 with null fields
-    even when the database is down, because the Flutter app renders the same
-    "no data" state either way and has no error path of its own.
-  - Every other endpoint uses real status codes: 404 for an unknown device or
-    tank, 422 for measurements that do not match the shape they claim, 503 when
-    Postgres is unreachable. Reporting a failed write as a success would be
-    actively misleading.
+Errors use real status codes: 404 for an unknown device or tank, 409 for a
+second sensor on one tank, 422 for measurements that do not match the shape
+they claim, 503 when Postgres or the MQTT broker is unreachable. Reporting a
+failed write as a success would be actively misleading.
 
 Known gap: there is no authentication anywhere in this stack, so the writes are
 as open as the reads. Acceptable for a LAN development setup, not beyond it.
@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+import broker
 import calculators
 import db
 from models import (
@@ -35,7 +36,6 @@ from models import (
     DeviceCreate,
     DeviceRegistration,
     DeviceUpdate,
-    LatestReading,
     Reading,
     Tank,
     TankCreate,
@@ -58,34 +58,24 @@ DEVICE_COLUMNS = """
 
 TANK_COLUMNS = "id, name, shape, height_cm, dimensions, created_at, updated_at"
 
-# Newest reading across every device assigned to the tank. Usually there is
-# exactly one; taking the newest means a second sensor on the same tank needs
-# no special case.
+# The tank's newest reading, with the offset of the sensor that took it - a
+# sensor swapped in since may hang at another height. ORDER BY time DESC walks
+# the (tank_id, time DESC) index backwards and LIMIT 1 stops after the first
+# row, so this stays cheap as the hypertable grows.
 TANK_LEVEL_SQL = """
-    SELECT d.id AS device_id, d.sensor_offset_mm, t.distance_mm, t.time
-    FROM devices d
-    JOIN telemetry t ON t.device_id = d.id
-    WHERE d.tank_id = %s
-    ORDER BY t.time DESC
-    LIMIT 1
-"""
-
-# ORDER BY time DESC walks the (device_id, time DESC) index backwards; LIMIT 1
-# stops after the first row, so this stays cheap as the hypertable grows.
-LATEST_SQL = """
-    SELECT d.id, d.node_id, d.name, t.distance_mm, t.time
-    FROM telemetry t
-    JOIN devices d ON d.id = t.device_id
-    ORDER BY t.time DESC
-    LIMIT 1
-"""
-
-DEVICE_LATEST_SQL = """
-    SELECT device_id, distance_mm, time
+    SELECT distance_mm, sensor_offset_mm, time
     FROM telemetry
-    WHERE device_id = %s
+    WHERE tank_id = %s
     ORDER BY time DESC
     LIMIT 1
+"""
+
+# The device's newest reading lives on its own row: unassigned sensors have no
+# telemetry, and they are exactly the ones being set up and watched.
+DEVICE_LATEST_SQL = """
+    SELECT id AS device_id, last_distance_mm AS distance_mm, last_reading_at AS time
+    FROM devices
+    WHERE id = %s AND last_reading_at IS NOT NULL
 """
 
 app = FastAPI(title="blue-node api")
@@ -96,6 +86,13 @@ def on_db_unavailable(request, exc):
     """Turn a dead database into a 503 instead of a 500 traceback."""
     log.warning("Postgres unavailable: %s", exc)
     return JSONResponse(status_code=503, content={"detail": "database unavailable"})
+
+
+@app.exception_handler(broker.BrokerUnavailable)
+def on_broker_unavailable(request, exc):
+    """Same for the MQTT broker, which registration and removal depend on."""
+    log.warning("MQTT broker unavailable: %s", exc)
+    return JSONResponse(status_code=503, content={"detail": "mqtt broker unavailable"})
 
 
 def fetch_device(cur, device_id: int) -> dict:
@@ -114,33 +111,6 @@ def fetch_tank(cur, tank_id: int) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail=f"no tank with id {tank_id}")
     return row
-
-
-@app.get("/latest", response_model=LatestReading)
-def latest():
-    """Newest reading from any node, with the identity of the node it came from."""
-    try:
-        with db.connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(LATEST_SQL)
-                row = cur.fetchone()
-    except psycopg.OperationalError as exc:
-        # Deliberately not the 503 the other endpoints give - see module docstring.
-        log.warning("Postgres unavailable: %s", exc)
-        return LatestReading(error=str(exc))
-
-    # An empty table is not an error - the app renders the same "no data" state
-    # either way, so it gets nulls instead of a 404 to special-case.
-    if row is None:
-        return LatestReading()
-
-    return LatestReading(
-        id=row["id"],
-        device_id=row["node_id"],
-        name=row["name"],
-        distance_mm=row["distance_mm"],
-        time=row["time"].isoformat(),
-    )
 
 
 @app.get("/devices", response_model=list[Device])
@@ -165,11 +135,20 @@ def register_device(device: DeviceCreate, response: Response):
     The broker address goes out in the same response because the app relays it
     to the node over BLE as the very next step; the node publishes nothing
     before it has it, which is what guarantees the row exists first.
+
+    Before anything is written, the node's retained config is cleared: if this
+    node was removed earlier, the broker still holds the {"registered": false}
+    left for it (see DELETE below), and a freshly onboarded node would wipe
+    itself on its very first connect. The broker being unreachable is a 503
+    here, not a warning - the node could not connect to it either.
     """
     if not MQTT_PUBLIC_URI:
         raise HTTPException(
             status_code=500, detail="MQTT_PUBLIC_URI is not configured on the api service"
         )
+
+    # node_id is derived from the MAC the same way init.sql generates it.
+    broker.publish_retained(broker.config_topic(device.mac_address.replace(":", "")), broker.CLEAR)
 
     with db.connect() as conn:
         with conn.cursor() as cur:
@@ -223,16 +202,51 @@ def update_device(device_id: int, update: DeviceUpdate):
             # request body, so interpolating them into the SQL is safe; the
             # values stay parameterised.
             assignments = ", ".join(f"{name} = %s" for name in fields)
-            cur.execute(
-                f"UPDATE devices SET {assignments} WHERE id = %s RETURNING {DEVICE_COLUMNS}",
-                (*fields.values(), device_id),
-            )
+            try:
+                cur.execute(
+                    f"UPDATE devices SET {assignments} WHERE id = %s RETURNING {DEVICE_COLUMNS}",
+                    (*fields.values(), device_id),
+                )
+            except psycopg.errors.UniqueViolation as exc:
+                # devices.tank_id is UNIQUE: one sensor per tank.
+                raise HTTPException(
+                    status_code=409, detail=f"tank {fields.get('tank_id')} already has a sensor"
+                ) from exc
             return cur.fetchone()
+
+
+@app.delete("/devices/{device_id}", status_code=204)
+def delete_device(device_id: int):
+    """Remove a device: the node forgets its configuration, the row goes.
+
+    The node is told first, through a retained {"registered": false} on its
+    config topic. Retained, because the node may well be offline: the broker
+    hands the message over the next time it connects, and the node then
+    clears its own retained state, wipes its configuration and goes back to
+    pairing. Telling it first means a broker that is down fails the request
+    (503) before anything is deleted, rather than leaving a node that keeps
+    publishing for a device that no longer exists. (Ingest would drop that
+    traffic anyway - an unregistered node_id - but the node would never learn.)
+
+    Only the device row is deleted: measurements belong to the tank, so the
+    tank keeps its history and the next sensor carries it on.
+    """
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            device = fetch_device(cur, device_id)
+            broker.publish_retained(broker.config_topic(device["node_id"]), broker.UNREGISTERED)
+            cur.execute("DELETE FROM devices WHERE id = %s", (device_id,))
+    log.info("Removed device %s (id %s)", device["node_id"], device_id)
+    return Response(status_code=204)
 
 
 @app.get("/devices/{device_id}/latest", response_model=Reading)
 def device_latest(device_id: int):
-    """Newest reading of one device."""
+    """Newest reading of one device, whether or not it watches a tank.
+
+    Stored on the device row by ingest at most every few seconds, so it can
+    lag the sensor slightly.
+    """
     with db.connect() as conn:
         with conn.cursor() as cur:
             fetch_device(cur, device_id)
@@ -323,7 +337,12 @@ def update_tank(tank_id: int, update: TankUpdate):
 
 @app.delete("/tanks/{tank_id}", status_code=204)
 def delete_tank(tank_id: int):
-    """Delete a tank. Devices assigned to it survive, unassigned."""
+    """Delete a tank together with its measurement history.
+
+    The history goes with it (telemetry.tank_id ON DELETE CASCADE): it
+    describes this tank and nothing else. The sensor assigned to it survives,
+    unassigned.
+    """
     with db.connect() as conn:
         with conn.cursor() as cur:
             fetch_tank(cur, tank_id)
@@ -333,20 +352,27 @@ def delete_tank(tank_id: int):
 
 @app.get("/tanks/{tank_id}/level", response_model=TankLevel)
 def tank_level_now(tank_id: int):
-    """How full the tank is, derived from its newest reading."""
+    """How full the tank is, derived from its newest reading.
+
+    The reading comes from the tank's own history, so a tank whose sensor was
+    removed still shows its last known level; device_id is the sensor
+    assigned to it now, or null.
+    """
     with db.connect() as conn:
         with conn.cursor() as cur:
             tank = fetch_tank(cur, tank_id)
+
+            cur.execute("SELECT id FROM devices WHERE tank_id = %s", (tank_id,))
+            sensor = cur.fetchone()
 
             cur.execute(TANK_LEVEL_SQL, (tank_id,))
             row = cur.fetchone()
             if row is None:
                 # Two different situations, worth telling apart: nothing is
                 # watching this tank, or something is but has not reported yet.
-                cur.execute("SELECT 1 FROM devices WHERE tank_id = %s LIMIT 1", (tank_id,))
                 detail = (
                     f"tank {tank_id} has no readings yet"
-                    if cur.fetchone()
+                    if sensor
                     else f"tank {tank_id} has no device assigned"
                 )
                 raise HTTPException(status_code=404, detail=detail)
@@ -365,7 +391,7 @@ def tank_level_now(tank_id: int):
             )
             return TankLevel(
                 tank_id=tank_id,
-                device_id=row["device_id"],
+                device_id=sensor["id"] if sensor else None,
                 distance_mm=row["distance_mm"],
                 time=row["time"],
                 **level,

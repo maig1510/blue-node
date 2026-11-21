@@ -138,10 +138,14 @@ class TankUpdate(BaseModel):
 
 
 class TankLevel(BaseModel):
-    """A tank's fill state, derived from its newest reading."""
+    """A tank's fill state, derived from its newest reading.
+
+    device_id is the sensor assigned to the tank now - null when it has none,
+    in which case the level is the last one known from the tank's history.
+    """
 
     tank_id: int
-    device_id: int
+    device_id: int | None = None
     distance_mm: int
     time: datetime
     water_height_mm: float
@@ -156,19 +160,3 @@ class Reading(BaseModel):
     device_id: int
     distance_mm: int | None = None
     time: datetime
-
-
-class LatestReading(BaseModel):
-    """The legacy /latest shape, widened with the device's identity.
-
-    device_id stays the *technical* node id string rather than devices.id: the
-    Flutter app reads it as a String and predates the devices table. The
-    internal id is exposed alongside it as `id`.
-    """
-
-    id: int | None = None
-    device_id: str | None = None
-    name: str | None = None
-    distance_mm: int | None = None
-    time: str | None = None
-    error: str | None = None

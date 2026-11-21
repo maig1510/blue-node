@@ -1,5 +1,5 @@
 -- Runs once, on the first boot of an empty timescale_data volume.
--- Wipe the volume (docker compose down -v) to re-run it after edits.
+-- Wipe the volume (podman compose down -v) to re-run it after edits.
 
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
@@ -56,7 +56,11 @@ CREATE TRIGGER tanks_touch_updated_at
 --
 -- mac_address is the identity; registering the same MAC again returns the
 -- existing row, which is what makes re-onboarding (new WiFi, factory reset)
--- keep the device's name, tank and history.
+-- keep the device's name and tank.
+--
+-- Removing a device (DELETE /devices/{id}) deletes just this row: the
+-- measurement history belongs to the tank (see telemetry below), so there is
+-- nothing else to clean up.
 --
 -- node_id is what the firmware puts in its MQTT topics: the full WiFi MAC as
 -- 12 uppercase hex digits (see node_protocol.c). It is GENERATED from
@@ -69,10 +73,14 @@ CREATE TABLE devices (
                  GENERATED ALWAYS AS (upper(replace(mac_address::text, ':', ''))) STORED,
     name         TEXT,
 
+    -- UNIQUE: at most one sensor per tank, so a tank's history is the
+    -- readings of one sensor at a time and never two interleaved. (Several
+    -- NULLs are fine: any number of nodes can be unassigned.)
+    --
     -- ON DELETE SET NULL: deleting a tank should not be blocked by a node
     -- being assigned to it. The node outlives the tank and simply becomes
     -- unassigned.
-    tank_id      BIGINT REFERENCES tanks(id) ON DELETE SET NULL,
+    tank_id      BIGINT UNIQUE REFERENCES tanks(id) ON DELETE SET NULL,
 
     -- How far the sensor face sits above the top rim of the tank. 0 means
     -- flush with the rim. Without it a distance reading cannot be turned into
@@ -82,38 +90,46 @@ CREATE TABLE devices (
     firmware     TEXT,
     is_online    BOOLEAN     NOT NULL DEFAULT FALSE,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_seen_at TIMESTAMPTZ
+    last_seen_at TIMESTAMPTZ,
+
+    -- The node's newest reading, whether or not it watches a tank: telemetry
+    -- only keeps tank history, but a sensor still has to show what it
+    -- measures while it is being set up (offset, mounting). Written by ingest
+    -- together with last_seen_at, so it can lag a few seconds behind.
+    last_distance_mm INTEGER,
+    last_reading_at  TIMESTAMPTZ
 );
 
--- One column per telemetry field. The firmware sends only distance_mm
--- (see node_protocol.h for the topic layout); add a column here and to the
--- INSERT in ingest/main.py as the payload grows.
+-- A tank's measurement history. One column per telemetry field: the firmware
+-- sends only distance_mm (see node_protocol.h for the topic layout); add a
+-- column here and to the INSERT in ingest/main.py as the payload grows.
 --
 -- "time" is broker-arrival time: the node sends no timestamp of its own.
 --
--- device_id is the internal devices.id, not the technical node_id: the text
--- identifier lives in exactly one place. A foreign key FROM a hypertable TO a
--- plain table is supported by TimescaleDB (the reverse direction is not, which
--- is why devices must never reference telemetry). It also means a device
--- cannot be deleted while its measurements exist - which is what we want.
+-- The history belongs to the tank, not to the sensor that took it: a reading
+-- describes the water in a tank, and the sensor is a replaceable instrument.
+-- So there is no device column at all - ingest writes a row only while the
+-- node is assigned to a tank, swapping a broken sensor leaves the tank's
+-- history whole, and removing a device touches none of it. A node without a
+-- tank keeps only its newest reading, in devices.last_distance_mm.
 --
--- tank_id is a snapshot of devices.tank_id at the moment the reading arrived,
--- written by ingest. A measurement describes the water in a tank, and the
--- sensor is a replaceable instrument, so the history is meant to belong to the
--- tank: moving a node to another tank must not drag its old readings along,
--- and swapping a broken sensor must not orphan the tank's history. NULL means
--- the node was not assigned to any tank at the time. ON DELETE SET NULL keeps
--- deleting a tank unblocked for now; what deleting a tank or a device should
--- do to the history is decided together with device removal.
+-- sensor_offset_mm is the offset of the sensor that took the reading, copied
+-- at arrival. A distance only becomes a water height together with the
+-- offset, so without the snapshot a replacement sensor mounted at another
+-- height would silently rewrite the meaning of every older row.
+--
+-- ON DELETE CASCADE: deleting a tank deletes its history with it. A foreign
+-- key FROM a hypertable TO a plain table is supported by TimescaleDB (the
+-- reverse direction is not, which is why tanks must never reference
+-- telemetry).
 CREATE TABLE telemetry (
-    time        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    device_id   BIGINT      NOT NULL REFERENCES devices(id),
-    tank_id     BIGINT      REFERENCES tanks(id) ON DELETE SET NULL,
-    distance_mm INTEGER
+    time             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    tank_id          BIGINT      NOT NULL REFERENCES tanks(id) ON DELETE CASCADE,
+    distance_mm      INTEGER,
+    sensor_offset_mm INTEGER     NOT NULL
 );
 
 
 SELECT create_hypertable('telemetry', by_range('time'));
 
-CREATE INDEX ON telemetry (device_id, time DESC);
 CREATE INDEX ON telemetry (tank_id, time DESC);
