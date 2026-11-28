@@ -17,7 +17,7 @@
     <!-- Onboarding needs BLE, the rest of the app does not. -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
     <application
-        android:label="blue_node"
+        android:label="blue-node"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">

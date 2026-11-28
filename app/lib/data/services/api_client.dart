@@ -1,0 +1,222 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../../domain/models/device.dart';
+import '../../domain/models/reading.dart';
+import '../../domain/models/tank.dart';
+import '../../domain/models/tank_level.dart';
+import 'api_exception.dart';
+
+/// Override at run time so the same build works on emulator and phone:
+///   flutter run --dart-define=API_BASE=http://10.0.2.2:8000
+/// The default is this dev machine on the LAN (same IP the firmware uses for
+/// the broker), which is what a real phone on the same WiFi needs.
+const apiBase = String.fromEnvironment(
+  'API_BASE',
+  defaultValue: 'http://192.168.100.129:8000',
+);
+
+const _timeout = Duration(seconds: 4);
+
+class ApiClient {
+  ApiClient({http.Client? httpClient, this.baseUrl = apiBase})
+    : _http = httpClient ?? http.Client();
+
+  final http.Client _http;
+  final String baseUrl;
+
+  // Tanks
+
+  Future<List<Tank>> listTanks() =>
+      _fetch('GET', '/tanks', (body) => _list(body, Tank.fromJson));
+
+  Future<Tank> getTank(int id) =>
+      _fetch('GET', '/tanks/$id', (body) => Tank.fromJson(_map(body)));
+
+  Future<Tank> createTank(Tank tank) => _fetch(
+    'POST',
+    '/tanks',
+    body: tank.toJson(),
+    (body) => Tank.fromJson(_map(body)),
+  );
+
+  Future<Tank> updateTank(int id, Tank tank) => _fetch(
+    'PATCH',
+    '/tanks/$id',
+    body: tank.toJson(),
+    (body) => Tank.fromJson(_map(body)),
+  );
+
+  Future<void> deleteTank(int id) => _send('DELETE', '/tanks/$id');
+
+  Future<TankLevel> tankLevel(int id) => _fetch(
+    'GET',
+    '/tanks/$id/level',
+    (body) => TankLevel.fromJson(_map(body)),
+  );
+
+  // Devices
+
+  Future<List<Device>> listDevices() =>
+      _fetch('GET', '/devices', (body) => _list(body, Device.fromJson));
+
+  /// Register a node by the MAC read from it over BLE (onboarding).
+  ///
+  /// Idempotent per MAC: a node registered before comes back as it was.
+  Future<DeviceRegistration> registerDevice(String macAddress) async {
+    const path = '/devices';
+    final (status, body) = await _request(
+      'POST',
+      path,
+      body: {'mac_address': macAddress},
+    );
+    return _parse(
+      'POST',
+      path,
+      () => DeviceRegistration.fromJson(_map(body), created: status == 201),
+    );
+  }
+
+  Future<Device> getDevice(int id) =>
+      _fetch('GET', '/devices/$id', (body) => Device.fromJson(_map(body)));
+
+  Future<Device> updateDevice(int id, DeviceUpdate update) => _fetch(
+    'PATCH',
+    '/devices/$id',
+    body: update.toJson(),
+    (body) => Device.fromJson(_map(body)),
+  );
+
+  /// Remove a device; 204. The node is told through the broker and resets
+  /// itself, the tank keeps its history.
+  Future<void> deleteDevice(int id) => _send('DELETE', '/devices/$id');
+
+  Future<Reading> deviceLatest(int id) => _fetch(
+    'GET',
+    '/devices/$id/latest',
+    (body) => Reading.fromJson(_map(body)),
+  );
+
+  void close() => _http.close();
+
+  /// Perform one request and turn its body into a model with [parse].
+  Future<T> _fetch<T>(
+    String method,
+    String path,
+    T Function(Object? body) parse, {
+    Map<String, dynamic>? body,
+  }) async {
+    final decoded = await _send(method, path, body: body);
+    return _parse(method, path, () => parse(decoded));
+  }
+
+  /// Run [parse], turning a body the models cannot read into ApiException.
+  ///
+  /// fromJson trusts the shape it is given (`json['id'] as int`), so a field
+  /// that is missing or of the wrong type surfaces as a TypeError. Catching an
+  /// Error is unusual, but here it is the boundary to data from outside: past
+  /// it, callers handle one exception type and the screens show a message
+  /// instead of an empty list.
+  T _parse<T>(String method, String path, T Function() parse) {
+    try {
+      return parse();
+    } on TypeError catch (e) {
+      debugPrint('$method $path: unexpected body: $e');
+      throw ApiException.badResponse(detail: '$e');
+    } on FormatException catch (e) {
+      // DateTime.parse on a timestamp that is not one.
+      debugPrint('$method $path: unexpected body: $e');
+      throw ApiException.badResponse(detail: '$e');
+    }
+  }
+
+  static Map<String, dynamic> _map(Object? body) =>
+      body as Map<String, dynamic>;
+
+  static List<T> _list<T>(
+    Object? body,
+    T Function(Map<String, dynamic> json) fromJson,
+  ) => (body as List).map((json) => fromJson(_map(json))).toList();
+
+  /// Perform one request and decode its body.
+  ///
+  /// Returns null for responses that legitimately have no body (204).
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async => (await _request(method, path, body: body)).$2;
+
+  /// Like [_send], for the callers that also need the success status code.
+  Future<(int, Object?)> _request(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final request = http.Request(method, Uri.parse('$baseUrl$path'));
+    if (body != null) {
+      request.headers['content-type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+
+    final http.Response response;
+    try {
+      // The body is read under the same timeout as the headers: a server
+      // that answers and then stalls must not hang the screen either.
+      response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_timeout);
+    } catch (e) {
+      // The raw SocketException is several lines of errno and port numbers,
+      // so it goes to the log, not on screen.
+      debugPrint('$method $path failed: $e');
+      throw ApiException.unreachable(baseUrl, detail: '$e');
+    }
+
+    if (response.statusCode >= 400) {
+      final detail = _errorDetail(response);
+      debugPrint('$method $path: HTTP ${response.statusCode}: $detail');
+      throw ApiException.status(response.statusCode, detail: detail);
+    }
+
+    // DELETE answers 204 with an empty body, and jsonDecode('') throws.
+    if (response.statusCode == 204 || response.body.isEmpty) {
+      return (response.statusCode, null);
+    }
+    try {
+      return (response.statusCode, jsonDecode(response.body));
+    } on FormatException catch (e) {
+      debugPrint('$method $path: body is not JSON: $e');
+      throw ApiException.badResponse(detail: '$e');
+    }
+  }
+
+  /// The server's own explanation of an error, for the log.
+  ///
+  /// `detail` is a plain string for the errors the backend raises itself (404,
+  /// 409) but a list of objects for Pydantic's 422s; both are flattened to
+  /// one line here.
+  String? _errorDetail(http.Response response) {
+    try {
+      final detail = (jsonDecode(response.body) as Map)['detail'];
+
+      if (detail is String) return detail;
+
+      if (detail is List) {
+        return detail
+            .map((e) {
+              final field = (e['loc'] as List?)?.last;
+              final message = e['msg'];
+              return field == null ? '$message' : '$field: $message';
+            })
+            .join('; ');
+      }
+    } catch (_) {
+      // Not JSON, or not shaped the way we expect - nothing to add.
+    }
+    return null;
+  }
+}

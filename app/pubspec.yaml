@@ -1,5 +1,5 @@
 name: blue_node
-description: "A new Flutter project."
+description: "Watches water tanks: fill level and the weather at each tank, from blue-node sensors."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -58,6 +58,24 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Nunito, bundled so the app never fetches it at runtime. Static weights cut
+  # from the Google Fonts variable font (google/fonts, ofl/nunito) with
+  # `fonttools varLib.instancer`: FontWeight picks a file by weight, it does not
+  # drive a variable font's wght axis. Licence: fonts/OFL.txt.
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: fonts/Nunito-Regular.ttf
+          weight: 400
+        - asset: fonts/Nunito-Medium.ttf
+          weight: 500
+        - asset: fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: fonts/Nunito-Bold.ttf
+          weight: 700
+        - asset: fonts/Nunito-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:
