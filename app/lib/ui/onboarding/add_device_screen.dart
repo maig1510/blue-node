@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../data/services/provisioning/provisioning_transport.dart';
 import '../../data/stores/device_store.dart';
+import '../../l10n/l10n.dart';
 import '../core/theme.dart';
 import 'onboarding_controller.dart';
+import 'onboarding_failure_text.dart';
 import 'widgets/finish_step.dart';
 import 'widgets/scan_step.dart';
 import 'widgets/step_layout.dart';
@@ -48,7 +50,7 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pridať zariadenie')),
+      appBar: AppBar(title: Text(context.l10n.devicesAdd)),
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) => _body(context),
@@ -58,81 +60,82 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
 
   Widget _body(BuildContext context) {
     final c = _controller;
-    final nodeName = c.selected?.name ?? 'zariadeniu';
+    final l10n = context.l10n;
+    final nodeName = c.selected?.name;
+    final failure = c.failure;
 
     return switch (c.step) {
-      OnboardingStep.preparing => const StepLayout(
+      OnboardingStep.preparing => StepLayout(
         icon: Icons.bluetooth,
-        title: 'Pripravujem Bluetooth…',
+        title: l10n.onboardingPreparing,
         busy: true,
       ),
-      OnboardingStep.blocked => _blocked(c.readiness),
+      OnboardingStep.blocked => _blocked(l10n, c.readiness),
       OnboardingStep.scanning => ScanStep(controller: c),
       OnboardingStep.connecting => StepLayout(
         icon: Icons.bluetooth_connected,
-        title: 'Pripájam sa k $nodeName…',
+        title: nodeName == null
+            ? l10n.onboardingConnectingUnnamed
+            : l10n.onboardingConnecting(nodeName),
         busy: true,
       ),
       OnboardingStep.awaitingConfirm => StepLayout(
         icon: Icons.touch_app_outlined,
-        title: 'Krátko stlač tlačidlo na zariadení',
-        message:
-            'LED na zariadení rýchlo bliká namodro. Stlačením potvrdíš, že ho '
-            'pridávaš ty - cudzí telefón v dosahu to bez tlačidla nedokáže.',
+        title: l10n.onboardingConfirmTitle,
+        message: l10n.onboardingConfirmMessage,
         busy: true,
         actions: [
-          TextButton(onPressed: c.backToScan, child: const Text('Zrušiť')),
+          TextButton(onPressed: c.backToScan, child: Text(l10n.commonCancel)),
         ],
       ),
       OnboardingStep.selectingWifi => WifiStep(controller: c),
-      OnboardingStep.testingWifi => const StepLayout(
+      OnboardingStep.testingWifi => StepLayout(
         icon: Icons.wifi_find,
-        title: 'Zariadenie sa skúša pripojiť na WiFi…',
-        message: 'Môže to trvať až pol minúty.',
+        title: l10n.onboardingTestingWifi,
+        message: l10n.onboardingTestingWifiMessage,
         busy: true,
       ),
-      OnboardingStep.registering => const StepLayout(
+      OnboardingStep.registering => StepLayout(
         icon: Icons.cloud_upload_outlined,
-        title: 'Registrujem zariadenie na serveri…',
+        title: l10n.onboardingRegistering,
         busy: true,
       ),
-      OnboardingStep.finishing => const StepLayout(
+      OnboardingStep.finishing => StepLayout(
         icon: Icons.restart_alt,
-        title: 'Zariadenie sa reštartuje a pripája…',
-        message: 'Čakám, kým pošle prvú správu na server.',
+        title: l10n.onboardingFinishing,
+        message: l10n.onboardingFinishingMessage,
         busy: true,
       ),
       OnboardingStep.done => FinishStep(controller: c),
       OnboardingStep.failed => StepLayout(
         icon: Icons.error_outline,
         iconTone: Tone.error(Theme.of(context).colorScheme),
-        title: 'Nepodarilo sa',
-        message: c.error,
+        title: l10n.onboardingFailed,
+        message: failure == null ? null : l10n.onboardingFailure(failure),
         actions: [
-          FilledButton(onPressed: c.retry, child: const Text('Skúsiť znova')),
+          FilledButton(onPressed: c.retry, child: Text(l10n.commonRetry)),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Zavrieť'),
+            child: Text(l10n.commonClose),
           ),
         ],
       ),
     };
   }
 
-  Widget _blocked(BleReadiness? readiness) {
+  Widget _blocked(AppLocalizations l10n, BleReadiness? readiness) {
     final (title, message) = switch (readiness) {
       BleReadiness.bluetoothOff => (
-        'Zapni Bluetooth',
-        'Zariadenie sa pridáva cez Bluetooth. Zapni ho a skús to znova.',
+        l10n.onboardingBluetoothOffTitle,
+        l10n.onboardingBluetoothOffMessage,
       ),
       BleReadiness.unsupported => (
-        'Telefón nepodporuje Bluetooth LE',
-        'Bez neho sa zariadenie pridať nedá.',
+        l10n.onboardingBleUnsupportedTitle,
+        l10n.onboardingBleUnsupportedMessage,
       ),
       _ => (
-        'Chýba povolenie Bluetooth',
-        'Aplikácia ho potrebuje, aby našla zariadenie v okolí. Povoľ ho a '
-            'skús to znova, prípadne v nastaveniach telefónu.',
+        l10n.onboardingBlePermissionTitle,
+        l10n.onboardingBlePermissionMessage,
       ),
     };
 
@@ -144,7 +147,7 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
         if (readiness != BleReadiness.unsupported)
           FilledButton(
             onPressed: _controller.start,
-            child: const Text('Skúsiť znova'),
+            child: Text(l10n.commonRetry),
           ),
       ],
     );

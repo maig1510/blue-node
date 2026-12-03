@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../l10n/l10n.dart';
 import '../../../utils/time_format.dart';
 
 /// A screen title with the time of the values below it: the tank's or the
-/// device's name, and under it "Namerané o …" once there is a reading.
+/// device's name, and under it "Measured at …" once there is a reading.
 class MeasuredTitle extends StatelessWidget {
   const MeasuredTitle({super.key, required this.name, this.measuredAt});
 
@@ -22,7 +23,7 @@ class MeasuredTitle extends StatelessWidget {
         Text(name, overflow: TextOverflow.ellipsis),
         if (measuredAt != null)
           Text(
-            measuredLabel(measuredAt, now: DateTime.now()),
+            context.l10n.measuredLabel(measuredAt, now: DateTime.now()),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

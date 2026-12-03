@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../l10n/l10n.dart';
 import 'icon_badge.dart';
 
 /// A detail screen whose subject no longer exists - deleted on another phone,
@@ -10,7 +11,7 @@ import 'icon_badge.dart';
 class GoneScreen extends StatelessWidget {
   const GoneScreen({super.key, required this.title});
 
-  /// What is gone, e.g. "Nádrž už neexistuje".
+  /// What is gone, e.g. "This tank no longer exists".
   final String title;
 
   @override
@@ -31,7 +32,7 @@ class GoneScreen extends StatelessWidget {
               const SizedBox(height: 20),
               FilledButton.tonal(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Späť'),
+                child: Text(context.l10n.commonBack),
               ),
             ],
           ),

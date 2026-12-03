@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/models/device.dart';
+import '../../l10n/l10n.dart';
 import 'widgets/device_settings_fields.dart';
 
 /// Edit the three things a human decides about a node: its name, the tank it
 /// watches, and how far its sensor sits above the tank rim.
 ///
 /// The counterpart of TankFormScreen, and saved the same way: nothing changes
-/// until "Uložiť zmeny", then one PATCH and back to the detail. The fields
+/// until "Save changes", then one PATCH and back to the detail. The fields
 /// themselves are shared with the add-device wizard.
 class DeviceFormScreen extends StatefulWidget {
   const DeviceFormScreen({super.key, required this.device});
@@ -45,7 +46,7 @@ class _DeviceFormScreenState extends State<DeviceFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Upraviť zariadenie')),
+      appBar: AppBar(title: Text(context.l10n.deviceFormTitle)),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -62,7 +63,7 @@ class _DeviceFormScreenState extends State<DeviceFormScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.save_outlined),
-              label: const Text('Uložiť zmeny'),
+              label: Text(context.l10n.commonSaveChanges),
             ),
           ],
         ),

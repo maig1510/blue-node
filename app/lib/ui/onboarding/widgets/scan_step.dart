@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../data/services/provisioning/provisioning_transport.dart';
+import '../../../l10n/l10n.dart';
 import '../../core/widgets/icon_badge.dart';
 import '../../core/widgets/status_chip.dart';
 import '../onboarding_controller.dart';
@@ -16,18 +17,16 @@ class ScanStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final nodes = controller.nodes;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return StepLayout(
       icon: Icons.bluetooth_searching,
-      title: 'Zapni párovanie na zariadení',
-      message:
-          'Podrž tlačidlo na zariadení 3 sekundy, kým LED nezačne pomaly '
-          'blikať namodro. Nové zariadenie je v párovacom režime samo hneď po '
-          'zapnutí.',
+      title: l10n.onboardingScanTitle,
+      message: l10n.onboardingScanMessage,
       busy: true,
       content: nodes.isEmpty
           ? Text(
-              'Hľadám zariadenia v okolí…',
+              l10n.onboardingScanSearching,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.outline,
@@ -63,9 +62,10 @@ class _NodeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final details = [
-      _signalLabel(node.rssi),
-      if (node.advert?.provisioned ?? false) 'zmena WiFi',
+      _signalLabel(l10n, node.rssi),
+      if (node.advert?.provisioned ?? false) l10n.onboardingScanWifiChange,
     ].join(' · ');
 
     return ListTile(
@@ -73,7 +73,10 @@ class _NodeTile extends StatelessWidget {
       title: Text(node.name),
       subtitle: Text(details),
       trailing: known
-          ? const StatusChip.neutral(icon: Icons.check, label: 'Už pridané')
+          ? StatusChip.neutral(
+              icon: Icons.check,
+              label: l10n.onboardingScanAlreadyAdded,
+            )
           : const Icon(Icons.chevron_right),
       onTap: onTap,
     );
@@ -81,12 +84,12 @@ class _NodeTile extends StatelessWidget {
 
   /// RSSI in words: the number alone means nothing to most people, and
   /// "closest first" is what helps pick the right node out of several.
-  static String _signalLabel(int rssi) {
-    final quality = rssi >= -60
-        ? 'veľmi blízko'
+  static String _signalLabel(AppLocalizations l10n, int rssi) {
+    final distance = rssi >= -60
+        ? l10n.onboardingSignalVeryClose
         : rssi >= -75
-        ? 'blízko'
-        : 'ďaleko';
-    return 'Signál $rssi dBm, $quality';
+        ? l10n.onboardingSignalClose
+        : l10n.onboardingSignalFar;
+    return l10n.onboardingSignal(rssi, distance);
   }
 }

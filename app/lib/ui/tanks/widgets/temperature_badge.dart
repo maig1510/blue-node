@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/environment.dart';
+import '../../../l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/icon_badge.dart';
 
@@ -122,7 +123,7 @@ class _TemperatureBadgeState extends State<TemperatureBadge>
         size: size,
       ),
       _Look.frost => Semantics(
-        label: 'Mráz',
+        label: context.l10n.weatherFrost,
         child: CustomPaint(
           key: TemperatureBadge.frostKey,
           foregroundPainter: _FrostPainter(
@@ -140,7 +141,7 @@ class _TemperatureBadgeState extends State<TemperatureBadge>
         ),
       ),
       _Look.heat => Semantics(
-        label: 'Horúco',
+        label: context.l10n.weatherHeat,
         child: CustomPaint(
           key: TemperatureBadge.heatKey,
           painter: _HeatPainter(phase: phase, color: colors.heat.accent),

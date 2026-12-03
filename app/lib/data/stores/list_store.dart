@@ -17,7 +17,7 @@ abstract class ListStore<T> extends ChangeNotifier {
   List<T> _items = const [];
   bool _loading = false;
   bool _loaded = false;
-  String? _error;
+  ApiException? _error;
 
   /// Bumped by every [refresh]; a response that arrives after a newer refresh
   /// started is dropped instead of overwriting the newer one.
@@ -32,8 +32,9 @@ abstract class ListStore<T> extends ChangeNotifier {
   /// apart from "loaded, and there really is nothing".
   bool get loaded => _loaded;
 
-  /// Message from the last failed load, cleared by the next successful one.
-  String? get error => _error;
+  /// Why the last load failed, cleared by the next successful one. The UI
+  /// words it (`l10n.apiError`).
+  ApiException? get error => _error;
 
   /// Fetch the whole list from the API.
   @protected
@@ -56,11 +57,11 @@ abstract class ListStore<T> extends ChangeNotifier {
     notifyListeners();
 
     List<T>? fetched;
-    String? error;
+    ApiException? error;
     try {
       fetched = await fetchAll();
     } on ApiException catch (e) {
-      error = e.message;
+      error = e;
     } finally {
       // Overtaken by a newer refresh: its result is the one to show. In
       // finally, so the spinner also stops when something unexpected throws.
@@ -72,6 +73,28 @@ abstract class ListStore<T> extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Start over: forget everything loaded so far, then load again.
+  ///
+  /// For when what is in memory belongs to another server. A plain [refresh]
+  /// would keep the old list on screen while the new one loads, and keep it
+  /// for good if the new server cannot be reached. The screens show the
+  /// first-load spinner instead; a refresh still in flight from before is
+  /// dropped when it lands, like any overtaken one.
+  Future<void> reload() {
+    clear();
+    return refresh();
+  }
+
+  /// Drop the items and the load state; [reload] calls this before loading.
+  /// Subclasses that keep more per item override it and call super.
+  @protected
+  @mustCallSuper
+  void clear() {
+    _items = const [];
+    _error = null;
+    _loaded = false;
   }
 
   /// Insert [item], or replace the entry with the same id.

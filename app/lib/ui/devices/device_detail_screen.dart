@@ -9,8 +9,10 @@ import '../../data/stores/tank_store.dart';
 import '../../domain/models/device.dart';
 import '../../domain/models/environment.dart';
 import '../../domain/models/reading.dart';
+import '../../l10n/l10n.dart';
 import '../../utils/formatters.dart';
 import '../../utils/time_format.dart';
+import '../core/api_error_text.dart';
 import '../core/polling_state.dart';
 import '../core/theme.dart';
 import '../core/widgets/confirm_dialog.dart';
@@ -69,18 +71,17 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
   }
 
   Future<void> _confirmDelete(Device device) async {
+    final l10n = context.l10n;
     final confirmed = await confirmDestructive(
       context,
-      title: 'Odstrániť zariadenie?',
-      message:
-          '„${device.label}" sa odstráni a vráti do továrenského nastavenia. '
-          'Znova ho pridáš tlačidlom Pridať zariadenie. História meraní nádrže '
-          'zostane.'
-          // The node learns it from a retained message, whenever it is next
-          // online - worth saying, or "removed" looks like it did nothing.
-          '${device.isOnline ? '' : '\n\nZariadenie je teraz offline - vymaže '
-                    'sa, keď sa najbližšie pripojí.'}',
-      confirmLabel: 'Odstrániť',
+      title: l10n.deviceRemoveTitle,
+      message: [
+        l10n.deviceRemoveMessage(device.label),
+        // The node learns it from a retained message, whenever it is next
+        // online - worth saying, or "removed" looks like it did nothing.
+        if (!device.isOnline) l10n.deviceRemoveOffline,
+      ].join('\n\n'),
+      confirmLabel: l10n.commonRemove,
     );
     if (!confirmed || !mounted) return;
 
@@ -94,7 +95,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
-      showMessage(context, e.message, isError: true);
+      showMessage(context, l10n.apiError(e), isError: true);
       startPolling();
     }
   }
@@ -103,12 +104,13 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
   Widget build(BuildContext context) {
     return Consumer2<DeviceStore, TankStore>(
       builder: (context, deviceStore, tankStore, _) {
+        final l10n = context.l10n;
         final device = deviceStore.byId(widget.deviceId);
         if (device == null) {
           // The list is loaded and the device is not in it: removed elsewhere.
           // Before that, it simply has not arrived yet.
           return deviceStore.loaded
-              ? const GoneScreen(title: 'Zariadenie už neexistuje')
+              ? GoneScreen(title: l10n.deviceGone)
               : const Scaffold(
                   body: Center(child: CircularProgressIndicator()),
                 );
@@ -129,12 +131,12 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
               IconButton(
                 onPressed: () => _edit(device),
                 icon: const Icon(Icons.edit_outlined),
-                tooltip: 'Upraviť',
+                tooltip: l10n.commonEdit,
               ),
               IconButton(
                 onPressed: () => _confirmDelete(device),
                 icon: const Icon(Icons.delete_outline),
-                tooltip: 'Odstrániť',
+                tooltip: l10n.commonRemove,
               ),
             ],
           ),
@@ -146,28 +148,40 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen>
               const SizedBox(height: 12),
               PastelCard(
                 tone: colors.yellow,
-                title: 'Nastavenia',
+                title: l10n.deviceSettings,
                 soft: true,
                 child: Column(
                   children: [
-                    InfoRow('Nádrž', tank?.name ?? 'žiadna'),
-                    InfoRow('Posun senzora', formatMm(device.sensorOffsetMm)),
+                    InfoRow(l10n.deviceTank, tank?.name ?? l10n.deviceNoTank),
+                    InfoRow(
+                      l10n.deviceSensorOffset,
+                      l10n.formatMm(device.sensorOffsetMm),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
               PastelCard(
                 tone: colors.blue,
-                title: 'Zariadenie',
+                title: l10n.deviceInfo,
                 soft: true,
-                trailing: deviceStatusChip(device.isOnline),
+                trailing: deviceStatusChip(l10n, device.isOnline),
                 child: Column(
                   children: [
-                    InfoRow('Node ID', device.nodeId),
-                    InfoRow('MAC', device.macAddress ?? 'zatiaľ neohlásená'),
-                    InfoRow('Firmvér', device.firmware ?? '—'),
-                    InfoRow('Naposledy', formatDateTime(device.lastSeenAt)),
-                    InfoRow('Registrované', formatDateTime(device.createdAt)),
+                    InfoRow(l10n.deviceNodeId, device.nodeId),
+                    InfoRow(
+                      l10n.deviceMac,
+                      device.macAddress ?? l10n.deviceMacUnknown,
+                    ),
+                    InfoRow(l10n.deviceFirmware, device.firmware ?? '—'),
+                    InfoRow(
+                      l10n.deviceLastSeen,
+                      l10n.formatDateTime(device.lastSeenAt),
+                    ),
+                    InfoRow(
+                      l10n.deviceRegistered,
+                      l10n.formatDateTime(device.createdAt),
+                    ),
                   ],
                 ),
               ),
@@ -193,6 +207,7 @@ class _ReadingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final water = context.colors.water;
     final ink = water.onContainer;
     final reading = this.reading;
@@ -200,7 +215,7 @@ class _ReadingCard extends StatelessWidget {
 
     return PastelCard(
       tone: water,
-      title: 'Meranie',
+      title: l10n.deviceReading,
       icon: Icons.straighten,
       child: Column(
         children: [
@@ -226,7 +241,9 @@ class _ReadingCard extends StatelessWidget {
             ),
           ),
           Text(
-            noReadings ? 'Zatiaľ nič nenameralo' : 'vzdialenosť k hladine',
+            noReadings
+                ? l10n.deviceNothingMeasured
+                : l10n.deviceDistanceToWater,
             style: theme.textTheme.bodySmall?.copyWith(color: ink),
           ),
           if (reading != null) ...[
@@ -250,18 +267,19 @@ class _EnvironmentLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final environment = this.environment;
     if (environment == null) {
       // Every node has a BME280, so its silence is a fault worth a warning.
-      return const StatusChip.warning(
+      return StatusChip.warning(
         icon: Icons.sensors_off_outlined,
-        label: 'Senzor prostredia nehlási hodnoty',
+        label: l10n.deviceEnvironmentSilent,
       );
     }
     return Text(
-      '${formatTemperature(environment.temperatureC)} · '
-      '${formatHumidity(environment.humidityPct)} · '
-      '${formatPressure(environment.pressureHpa)}',
+      '${l10n.formatTemperature(environment.temperatureC)} · '
+      '${l10n.formatHumidity(environment.humidityPct)} · '
+      '${l10n.formatPressure(environment.pressureHpa)}',
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
         color: context.colors.water.onContainer,
         fontWeight: FontWeight.w600,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../l10n/l10n.dart';
 import 'icon_badge.dart';
 
 /// The three states every list screen has to render besides its content:
@@ -18,6 +19,8 @@ class AsyncView extends StatelessWidget {
 
   final bool loading;
   final bool loaded;
+
+  /// What went wrong, already in words (`l10n.apiError`).
   final String? error;
   final bool isEmpty;
   final String emptyMessage;
@@ -38,7 +41,7 @@ class AsyncView extends StatelessWidget {
         text: error!,
         action: FilledButton.tonal(
           onPressed: onRetry,
-          child: const Text('Skúsiť znova'),
+          child: Text(context.l10n.commonRetry),
         ),
       );
     }

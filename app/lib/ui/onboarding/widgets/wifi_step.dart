@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../data/services/provisioning/provisioning_transport.dart';
+import '../../../l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../onboarding_controller.dart';
+import '../onboarding_failure_text.dart';
 import 'step_layout.dart';
 
 /// Step 3: choose the WiFi the node should join.
@@ -76,14 +78,13 @@ class _WifiStepState extends State<WifiStep> {
     final password = _passwordController.text;
     if (password.isEmpty || isValidWifiPassword(password)) return null;
     if (utf8.encode(password).length < 8) return null;
-    return 'Heslo môže mať najviac 63 znakov (alebo 64 hexadecimálnych číslic). '
-        'Znaky s diakritikou sa rátajú dvakrát.';
+    return context.l10n.onboardingWifiPasswordTooLong;
   }
 
   /// Same idea for a typed-in SSID over the 32-byte limit.
   String? get _ssidProblem =>
       _manual && utf8.encode(_ssidController.text).length > 32
-      ? 'Názov siete môže mať najviac 32 znakov (s diakritikou menej).'
+      ? context.l10n.onboardingWifiSsidTooLong
       : null;
 
   Future<void> _refresh() async {
@@ -105,16 +106,17 @@ class _WifiStepState extends State<WifiStep> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final theme = Theme.of(context);
-    final error = controller.wifiError;
+    final l10n = context.l10n;
+    final problem = controller.wifiProblem;
 
     return StepLayout(
       icon: Icons.wifi,
-      title: 'Vyber WiFi pre zariadenie',
-      message: 'Zariadenie sa pripája len na siete 2,4 GHz.',
+      title: l10n.onboardingWifiTitle,
+      message: l10n.onboardingWifiMessage,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (error != null) ...[
+          if (problem != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -130,7 +132,7 @@ class _WifiStepState extends State<WifiStep> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      error,
+                      l10n.wifiProblem(problem),
                       style: TextStyle(
                         color: context.colors.warning.onContainer,
                       ),
@@ -144,7 +146,7 @@ class _WifiStepState extends State<WifiStep> {
           Row(
             children: [
               Text(
-                'Siete v dosahu zariadenia',
+                l10n.onboardingWifiNetworks,
                 style: theme.textTheme.titleSmall,
               ),
               const Spacer(),
@@ -157,7 +159,7 @@ class _WifiStepState extends State<WifiStep> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.refresh),
-                tooltip: 'Hľadať znova',
+                tooltip: l10n.onboardingWifiRescan,
               ),
             ],
           ),
@@ -180,7 +182,7 @@ class _WifiStepState extends State<WifiStep> {
                   ),
                 ListTile(
                   leading: const Icon(Icons.edit_outlined),
-                  title: const Text('Iná sieť…'),
+                  title: Text(l10n.onboardingWifiOther),
                   selected: _manual,
                   onTap: () => setState(() {
                     _manual = true;
@@ -197,7 +199,7 @@ class _WifiStepState extends State<WifiStep> {
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(
-                labelText: 'Názov siete (SSID)',
+                labelText: l10n.onboardingWifiSsid,
                 errorText: _ssidProblem,
                 border: const OutlineInputBorder(),
               ),
@@ -212,8 +214,8 @@ class _WifiStepState extends State<WifiStep> {
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(
-                labelText: 'Heslo',
-                helperText: _manual ? 'Prázdne pre otvorenú sieť' : null,
+                labelText: l10n.onboardingWifiPassword,
+                helperText: _manual ? l10n.onboardingWifiOpenHint : null,
                 errorText: _passwordProblem,
                 errorMaxLines: 3,
                 border: const OutlineInputBorder(),
@@ -223,7 +225,9 @@ class _WifiStepState extends State<WifiStep> {
                   icon: Icon(
                     _showPassword ? Icons.visibility_off : Icons.visibility,
                   ),
-                  tooltip: _showPassword ? 'Skryť heslo' : 'Zobraziť heslo',
+                  tooltip: _showPassword
+                      ? l10n.onboardingWifiHidePassword
+                      : l10n.onboardingWifiShowPassword,
                 ),
               ),
               onChanged: (_) => setState(() {}),
@@ -234,11 +238,11 @@ class _WifiStepState extends State<WifiStep> {
       actions: [
         FilledButton(
           onPressed: _canSubmit ? _submit : null,
-          child: const Text('Pripojiť'),
+          child: Text(l10n.onboardingWifiConnect),
         ),
         TextButton(
           onPressed: controller.backToScan,
-          child: const Text('Späť na zoznam zariadení'),
+          child: Text(l10n.onboardingWifiBack),
         ),
       ],
     );

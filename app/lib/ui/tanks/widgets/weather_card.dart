@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/environment.dart';
+import '../../../l10n/l10n.dart';
 import '../../../utils/formatters.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/icon_badge.dart';
@@ -8,14 +9,14 @@ import '../../core/widgets/pastel_card.dart';
 import 'temperature_badge.dart';
 
 /// The air at the tank, from the node's BME280: temperature, humidity and
-/// pressure, side by side under a "Počasie" title.
+/// pressure, side by side under a "Weather" title.
 ///
 /// A card of its own, apart from the water, so the temperature cannot be read
 /// as the temperature of the water.
 ///
 /// No chips: frost and heat show on the temperature badge itself - a
 /// snowflake and sparkles, or a sun with rays - shapes that read without the
-/// colour, with "Mráz" / "Horúco" for screen readers (see [TemperatureBadge]).
+/// colour, with "Frost" / "Hot" for screen readers (see [TemperatureBadge]).
 ///
 /// The badges sit on the plain card colour: each tone's ink stays, only the
 /// disc changes, so none of them vanishes into the green.
@@ -29,6 +30,7 @@ class WeatherCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final l10n = context.l10n;
     final env = environment;
 
     Tone onCard(Tone tone) => Tone(
@@ -39,7 +41,7 @@ class WeatherCard extends StatelessWidget {
 
     return PastelCard(
       tone: colors.green,
-      title: 'Počasie',
+      title: l10n.weatherTitle,
       icon: Icons.wb_cloudy_outlined,
       child: switch (env) {
         // Every node has a BME280: no values is a fault, so say so rather
@@ -50,7 +52,7 @@ class WeatherCard extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Senzor prostredia neodpovedá',
+                l10n.weatherSensorSilent,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.green.onContainer,
                 ),
@@ -67,8 +69,8 @@ class WeatherCard extends StatelessWidget {
                   environment: env,
                   mildTone: onCard(colors.yellow),
                 ),
-                value: formatTemperature(env.temperatureC),
-                label: 'teplota',
+                value: l10n.formatTemperature(env.temperatureC),
+                label: l10n.weatherTemperature,
               ),
             ),
             Expanded(
@@ -78,8 +80,8 @@ class WeatherCard extends StatelessWidget {
                   tone: onCard(colors.blue),
                   size: 36,
                 ),
-                value: formatHumidity(env.humidityPct),
-                label: 'vlhkosť',
+                value: l10n.formatHumidity(env.humidityPct),
+                label: l10n.weatherHumidity,
               ),
             ),
             Expanded(
@@ -89,8 +91,8 @@ class WeatherCard extends StatelessWidget {
                   tone: onCard(colors.green),
                   size: 36,
                 ),
-                value: formatPressure(env.pressureHpa),
-                label: 'tlak',
+                value: l10n.formatPressure(env.pressureHpa),
+                label: l10n.weatherPressure,
               ),
             ),
           ],

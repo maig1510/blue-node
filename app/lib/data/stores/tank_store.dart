@@ -48,6 +48,15 @@ class TankStore extends ListStore<Tank> {
     await loadLevels();
   }
 
+  @override
+  @protected
+  void clear() {
+    super.clear();
+    _levels = const {};
+    // A round of levels still in flight belongs to the old list.
+    _levelsRun++;
+  }
+
   /// Fetch the level of every tank, in parallel.
   ///
   /// One tank's level failing does not take the others down: its entry is

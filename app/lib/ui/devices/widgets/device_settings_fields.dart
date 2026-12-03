@@ -6,6 +6,8 @@ import '../../../data/services/api_exception.dart';
 import '../../../data/stores/device_store.dart';
 import '../../../data/stores/tank_store.dart';
 import '../../../domain/models/device.dart';
+import '../../../l10n/l10n.dart';
+import '../../core/api_error_text.dart';
 import '../../core/widgets/messages.dart';
 
 /// The values of [DeviceSettingsFields] while they are being edited.
@@ -68,6 +70,7 @@ class _DeviceSettingsFieldsState extends State<DeviceSettingsFields> {
     // fills in once it arrives.
     final tanks = context.watch<TankStore>().tanks;
     final devices = context.watch<DeviceStore>();
+    final l10n = context.l10n;
     final settings = widget.settings;
     final tankId = settings.tankId;
 
@@ -77,8 +80,8 @@ class _DeviceSettingsFieldsState extends State<DeviceSettingsFields> {
         TextFormField(
           controller: settings.name,
           decoration: InputDecoration(
-            labelText: 'Názov',
-            helperText: 'Prázdne pole zobrazí ${widget.device.nodeId}',
+            labelText: l10n.commonName,
+            helperText: l10n.deviceFormNameHint(widget.device.nodeId),
           ),
           textCapitalization: TextCapitalization.sentences,
         ),
@@ -88,29 +91,30 @@ class _DeviceSettingsFieldsState extends State<DeviceSettingsFields> {
           // Full width, so a long "(senzor …)" label is cut with an ellipsis
           // instead of overflowing the field.
           isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Nádrž',
-            helperText: 'Nádrž, ktorej hladinu toto zariadenie meria',
+          decoration: InputDecoration(
+            labelText: l10n.deviceTank,
+            helperText: l10n.deviceFormTankHint,
           ),
           items: [
-            const DropdownMenuItem(value: null, child: Text('Žiadna')),
-            for (final tank in tanks) _tankItem(tank.id, tank.name, devices),
+            DropdownMenuItem(value: null, child: Text(l10n.deviceFormNoTank)),
+            for (final tank in tanks)
+              _tankItem(l10n, tank.id, tank.name, devices),
             // The current tank before the tank list has arrived: the dropdown
             // insists its value is one of the items, so stand in for it until
             // the real one is there.
             if (tankId != null && !tanks.any((t) => t.id == tankId))
-              DropdownMenuItem(value: tankId, child: const Text('Načítavam…')),
+              DropdownMenuItem(value: tankId, child: Text(l10n.commonLoading)),
           ],
           onChanged: (value) => setState(() => settings.tankId = value),
         ),
         const SizedBox(height: 16),
         TextFormField(
           controller: settings.offset,
-          decoration: const InputDecoration(
-            labelText: 'Posun senzora',
+          decoration: InputDecoration(
+            labelText: l10n.deviceSensorOffset,
             // This number decides whether the level is right at all, so it is
             // worth spelling out rather than labelling "offset".
-            helperText: 'Koľko mm nad hornou hranou nádrže je čelo senzora',
+            helperText: l10n.deviceFormOffsetHint,
             helperMaxLines: 2,
             suffixText: 'mm',
           ),
@@ -118,7 +122,9 @@ class _DeviceSettingsFieldsState extends State<DeviceSettingsFields> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           validator: (value) {
             final offset = int.tryParse(value?.trim() ?? '');
-            return offset == null || offset < 0 ? 'Zadaj celé číslo ≥ 0' : null;
+            return offset == null || offset < 0
+                ? l10n.deviceFormOffsetInvalid
+                : null;
           },
         ),
       ],
@@ -128,6 +134,7 @@ class _DeviceSettingsFieldsState extends State<DeviceSettingsFields> {
   /// A tank to pick, greyed out when another sensor already watches it: a
   /// tank has at most one (devices.tank_id is unique in the backend).
   DropdownMenuItem<int?> _tankItem(
+    AppLocalizations l10n,
     int tankId,
     String tankName,
     DeviceStore devices,
@@ -140,7 +147,9 @@ class _DeviceSettingsFieldsState extends State<DeviceSettingsFields> {
       value: tankId,
       enabled: holder == null,
       child: Text(
-        holder == null ? tankName : '$tankName (senzor ${holder.label})',
+        holder == null
+            ? tankName
+            : l10n.deviceFormTankTaken(tankName, holder.label),
         overflow: TextOverflow.ellipsis,
       ),
     );
@@ -155,6 +164,7 @@ Future<bool> saveDeviceSettings(
   DeviceSettings settings,
 ) async {
   final devices = context.read<DeviceStore>();
+  final l10n = context.l10n;
   try {
     await devices.update(device.id, settings.toUpdate());
     return true;
@@ -164,9 +174,7 @@ Future<bool> saveDeviceSettings(
       // meantime (the dropdown already greys out the ones it knows about).
       showMessage(
         context,
-        e.isConflict
-            ? 'Táto nádrž už má iný senzor. Najprv ho z nej odober.'
-            : e.message,
+        e.isConflict ? l10n.deviceFormTankHasSensor : l10n.apiError(e),
         isError: true,
       );
     }

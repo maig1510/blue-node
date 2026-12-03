@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/device.dart';
+import '../../../l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../../devices/widgets/device_settings_fields.dart';
 import '../onboarding_controller.dart';
@@ -46,26 +47,21 @@ class _FinishStepState extends State<FinishStep> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final l10n = context.l10n;
 
     final String title;
     final String message;
     if (controller.online) {
-      title = 'Zariadenie je online';
+      title = l10n.onboardingDoneOnline;
       message = controller.created
-          ? 'Prvé merania už idú na server.'
-          : 'Zariadenie už bolo pridané predtým - jeho názov, nádrž a '
-                'história zostali. Zmenila sa len WiFi.';
+          ? l10n.onboardingDoneNew
+          : l10n.onboardingDoneKnown;
     } else if (controller.handoverUncertain) {
-      title = 'Zariadenie je pridané';
-      message =
-          'Spojenie sa prerušilo pri odovzdávaní nastavení a zariadenie sa '
-          'zatiaľ neozvalo. Ak sa neobjaví ako online do pár minút, pridaj ho '
-          'znova - jeho názov a nádrž zostanú.';
+      title = l10n.onboardingDoneAdded;
+      message = l10n.onboardingDoneUncertain;
     } else {
-      title = 'Zariadenie je pridané';
-      message =
-          'Na server sa ale zatiaľ neozvalo. Ak sa neobjaví ako online do '
-          'pár minút, skontroluj, či beží broker a či je zariadenie v dosahu WiFi.';
+      title = l10n.onboardingDoneAdded;
+      message = l10n.onboardingDoneSilent;
     }
 
     return StepLayout(
@@ -88,11 +84,11 @@ class _FinishStepState extends State<FinishStep> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Uložiť a dokončiť'),
+              : Text(l10n.onboardingDoneSave),
         ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Nastavím neskôr'),
+          child: Text(l10n.onboardingDoneLater),
         ),
       ],
     );

@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../data/stores/device_store.dart';
 import '../../data/stores/tank_store.dart';
 import '../../domain/models/device.dart';
+import '../../l10n/l10n.dart';
+import '../core/api_error_text.dart';
 import '../core/theme.dart';
 import '../core/widgets/async_view.dart';
 import '../core/widgets/brand.dart';
@@ -11,12 +13,13 @@ import '../core/widgets/icon_badge.dart';
 import '../core/widgets/list_card.dart';
 import '../core/widgets/time_ago.dart';
 import '../onboarding/add_device_screen.dart';
+import '../settings/widgets/settings_button.dart';
 import 'device_detail_screen.dart';
 import 'widgets/device_chips.dart';
 
 /// Every registered node.
 ///
-/// Nodes are added through the onboarding wizard (the "Pridať zariadenie" button): it
+/// Nodes are added through the onboarding wizard (the "Add device" button): it
 /// pairs with the node over BLE, gives it WiFi and registers it. A node that
 /// skipped onboarding never shows up here - ingest drops its data.
 class DevicesScreen extends StatelessWidget {
@@ -24,6 +27,8 @@ class DevicesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Scaffold(
       appBar: AppBar(
         // The screen's name is on the navigation bar; the top carries the brand.
@@ -32,8 +37,9 @@ class DevicesScreen extends StatelessWidget {
           IconButton(
             onPressed: () => context.read<DeviceStore>().refresh(),
             icon: const Icon(Icons.refresh),
-            tooltip: 'Obnoviť',
+            tooltip: l10n.commonRefresh,
           ),
+          const SettingsButton(),
         ],
       ),
       // Listens to the tanks too, so a tank rename shows up in the subtitle
@@ -43,16 +49,14 @@ class DevicesScreen extends StatelessWidget {
           return AsyncView(
             loading: store.loading,
             loaded: store.loaded,
-            error: store.error,
+            error: store.error == null ? null : l10n.apiError(store.error!),
             isEmpty: store.devices.isEmpty,
-            emptyMessage:
-                'Žiadne zariadenia.\nPridaj prvé tlačidlom Pridať zariadenie - '
-                'spáruješ ho cez Bluetooth a nastavíš mu WiFi.',
+            emptyMessage: l10n.devicesEmpty,
             onRetry: store.refresh,
             child: RefreshIndicator(
               onRefresh: store.refresh,
               child: ListView.builder(
-                // Room under the last card for the "Pridať zariadenie" button.
+                // Room under the last card for the "Add device" button.
                 padding: const EdgeInsets.only(bottom: 88),
                 itemCount: store.devices.length,
                 itemBuilder: (context, index) {
@@ -85,7 +89,7 @@ class DevicesScreen extends StatelessWidget {
           MaterialPageRoute(builder: (_) => const AddDeviceScreen()),
         ),
         icon: const Icon(Icons.add),
-        label: const Text('Pridať zariadenie'),
+        label: Text(l10n.devicesAdd),
       ),
     );
   }
@@ -108,6 +112,7 @@ class _DeviceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final tankName = this.tankName;
 
     return ListCard(
@@ -116,11 +121,11 @@ class _DeviceTile extends StatelessWidget {
       // The node id whenever the title is a name: it is what appears in the
       // MQTT topic and in the logs, so it is what you search for when
       // something is wrong. An unnamed node already shows it as its title.
-      subtitle: _details(device),
+      subtitle: _details(l10n, device),
       // The chip, not a coloured dot: the offline yellow is unreadable at dot
       // size on a light surface, and colour on its own never says what it
       // means.
-      trailing: deviceStatusChip(device.isOnline),
+      trailing: deviceStatusChip(l10n, device.isOnline),
       // Where a tank card has its level bar, a plain rule - same slot, same
       // height, so the two lists line up.
       bar: Center(
@@ -138,7 +143,7 @@ class _DeviceTile extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              tankName ?? 'bez nádrže',
+              tankName ?? l10n.devicesNoTank,
               overflow: TextOverflow.ellipsis,
               // Same size as a tank name, so the row keeps its height; only
               // quieter.
@@ -160,10 +165,10 @@ class _DeviceTile extends StatelessWidget {
 
 /// "A4C1F82B70C8 · fw 0.1.0" under a named device's title; null when there is
 /// nothing the title does not already say.
-String? _details(Device device) {
+String? _details(AppLocalizations l10n, Device device) {
   final parts = [
     if (device.name != null && device.name!.isNotEmpty) device.nodeId,
-    if (device.firmware != null) 'fw ${device.firmware}',
+    if (device.firmware != null) l10n.deviceFirmwareShort(device.firmware!),
   ];
   return parts.isEmpty ? null : parts.join(' · ');
 }

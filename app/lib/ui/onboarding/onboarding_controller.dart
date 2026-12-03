@@ -8,6 +8,7 @@ import '../../data/services/provisioning/provisioning_transport.dart';
 import '../../data/services/provisioning/serial_transport.dart';
 import '../../data/stores/device_store.dart';
 import '../../domain/models/device.dart';
+import 'onboarding_failure.dart';
 
 /// Where the add-device flow is. Each value is one screen of the wizard.
 enum OnboardingStep {
@@ -110,14 +111,14 @@ class OnboardingController extends ChangeNotifier {
   List<WifiNetwork> networks = const [];
 
   /// Why the last WiFi test failed, shown on the WiFi step.
-  String? wifiError;
+  WifiProblem? wifiProblem;
 
   /// The SSID of the last test, so the WiFi step comes back with that network
   /// still chosen after a failure (typically a mistyped password).
   String? lastSsid;
 
   /// Why the flow failed, shown on the failed step.
-  String? error;
+  OnboardingFailure? failure;
 
   /// The registered device, once step 3 is done.
   Device? device;
@@ -166,7 +167,7 @@ class OnboardingController extends ChangeNotifier {
       ready = await _transport.ensureReady();
     } on ProvisioningException catch (e) {
       if (_stale(run)) return;
-      _fail('Bluetooth sa nedá použiť: ${e.message}');
+      _fail(BluetoothUnavailable(e.message));
       return;
     }
     if (_stale(run)) return;
@@ -188,7 +189,7 @@ class OnboardingController extends ChangeNotifier {
       _found[node.address] = node;
       _heardAt[node.address] = DateTime.now();
       notifyListeners();
-    }, onError: (Object e) => _fail('Hľadanie zariadení zlyhalo: $e'));
+    }, onError: (Object e) => _fail(ScanFailed('$e')));
     _sweep?.cancel();
     _sweep = Timer.periodic(timings.nodeStale ~/ 4, (_) => _dropStaleNodes());
   }
@@ -228,10 +229,7 @@ class OnboardingController extends ChangeNotifier {
       final nodeInfo = await _node.info();
       if (_stale(run)) return;
       if (nodeInfo.protocolVersion != 1) {
-        _fail(
-          'Zariadenie má nepodporovaný firmvér (protokol '
-          '${nodeInfo.protocolVersion}). Aktualizuj aplikáciu.',
-        );
+        _fail(UnsupportedFirmware(nodeInfo.protocolVersion));
         return;
       }
       info = nodeInfo;
@@ -241,7 +239,7 @@ class OnboardingController extends ChangeNotifier {
       _setStep(OnboardingStep.selectingWifi);
     } on ProvisioningException catch (e) {
       if (_stale(run)) return;
-      _fail('Spojenie so zariadením zlyhalo: ${e.message}');
+      _fail(ConnectionFailed(e.message));
     } on NodeProtocolException catch (e) {
       if (_stale(run)) return;
       _fail(_protocolError(e));
@@ -256,10 +254,7 @@ class OnboardingController extends ChangeNotifier {
       if (_stale(run)) return false;
       if (confirmed) return true;
       if (DateTime.now().isAfter(deadline)) {
-        _fail(
-          'Potvrdenie vypršalo. Podrž tlačidlo na zariadení 3 s a skús to '
-          'znova - po pripojení ho krátko stlač.',
-        );
+        _fail(const ConfirmationTimedOut());
         await _safeDisconnect();
         return false;
       }
@@ -288,7 +283,7 @@ class OnboardingController extends ChangeNotifier {
 
   Future<void> submitWifi(String ssid, String password) async {
     final run = _run;
-    wifiError = null;
+    wifiProblem = null;
     lastSsid = ssid;
     _setStep(OnboardingStep.testingWifi);
 
@@ -300,26 +295,24 @@ class OnboardingController extends ChangeNotifier {
       if (_stale(run) || result == null) return;
 
       if (result.state != WifiTestState.connected) {
-        wifiError = _wifiError(result.failure);
+        wifiProblem = _wifiProblem(result.failure);
         _setStep(OnboardingStep.selectingWifi);
         return;
       }
     } on ProvisioningException catch (e) {
       if (_stale(run)) return;
-      _fail('Spojenie so zariadením zlyhalo: ${e.message}');
+      _fail(ConnectionFailed(e.message));
       return;
     } on NodeProtocolException catch (e) {
       if (_stale(run)) return;
       // Both leave the session intact: let the user try again from the list.
-      final message = switch (e.error) {
-        'invalid' =>
-          'Neplatný názov siete alebo heslo (heslo má 8 až 63 znakov alebo '
-              '64 hexadecimálnych číslic).',
-        'busy' => 'Zariadenie teraz nevie spustiť test WiFi. Skús to znova.',
+      final problem = switch (e.error) {
+        'invalid' => WifiProblem.invalidCredentials,
+        'busy' => WifiProblem.busy,
         _ => null,
       };
-      if (message != null) {
-        wifiError = message;
+      if (problem != null) {
+        wifiProblem = problem;
         _setStep(OnboardingStep.selectingWifi);
         return;
       }
@@ -359,7 +352,7 @@ class OnboardingController extends ChangeNotifier {
       registration = await _devices.register(info!.mac);
     } on ApiException catch (e) {
       if (_stale(run)) return;
-      _fail('Registrácia na serveri zlyhala: ${e.message}');
+      _fail(RegistrationFailed(e));
       return;
     }
     if (_stale(run)) return;
@@ -373,7 +366,7 @@ class OnboardingController extends ChangeNotifier {
       if (_stale(run)) return;
       if (e.code == 'not_connected') {
         // The link was gone before the request left: nothing was sent.
-        _fail('Spojenie so zariadením zlyhalo: ${e.message}');
+        _fail(ConnectionFailed(e.message));
         return;
       }
       // The node stores the configuration before it answers, and restarts
@@ -427,7 +420,7 @@ class OnboardingController extends ChangeNotifier {
   Future<void> retry() async {
     if (canRetryStep && info != null) {
       _failedAt = null;
-      error = null;
+      failure = null;
       await _registerAndFinish(_run);
       return;
     }
@@ -463,16 +456,14 @@ class OnboardingController extends ChangeNotifier {
     };
     if (expected.contains(step)) return;
     _restart();
-    _fail(
-      'Zariadenie ukončilo spojenie. Podrž jeho tlačidlo 3 s a skús to znova.',
-    );
+    _fail(const NodeDisconnected());
   }
 
   int _restart() {
     _run++;
     _failedAt = null;
-    error = null;
-    wifiError = null;
+    failure = null;
+    wifiProblem = null;
     lastSsid = null;
     selected = null;
     info = null;
@@ -492,10 +483,10 @@ class OnboardingController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _fail(String message) {
+  void _fail(OnboardingFailure failure) {
     if (_disposed) return;
     _failedAt = step;
-    error = message;
+    this.failure = failure;
     step = OnboardingStep.failed;
     notifyListeners();
   }
@@ -520,21 +511,21 @@ class OnboardingController extends ChangeNotifier {
     }
   }
 
-  String _wifiError(WifiFailure? failure) => switch (failure) {
-    WifiFailure.auth => 'Nesprávne heslo k WiFi.',
-    WifiFailure.noAp =>
-      'Zariadenie túto sieť nevidí. Je v dosahu a na 2,4 GHz?',
-    WifiFailure.timeout => 'Pripojenie k WiFi trvalo príliš dlho.',
-    _ => 'Pripojenie k WiFi zlyhalo.',
+  WifiProblem _wifiProblem(WifiFailure? failure) => switch (failure) {
+    WifiFailure.auth => WifiProblem.wrongPassword,
+    WifiFailure.noAp => WifiProblem.networkNotFound,
+    WifiFailure.timeout => WifiProblem.timeout,
+    _ => WifiProblem.failed,
   };
 
-  String _protocolError(NodeProtocolException e) => switch (e.error) {
-    'not_confirmed' => 'Zariadenie nebolo potvrdené tlačidlom. Skús to znova.',
-    'wifi_not_connected' => 'Zariadenie stratilo WiFi pred dokončením.',
-    'invalid_uri' => 'Server poslal neplatnú adresu brokera.',
-    'storage' => 'Zariadenie nevedelo uložiť nastavenia.',
-    _ => 'Zariadenie odpovedalo neočakávane (${e.error}).',
-  };
+  OnboardingFailure _protocolError(NodeProtocolException e) =>
+      switch (e.error) {
+        'not_confirmed' => const NodeRefused(NodeRefusal.notConfirmed),
+        'wifi_not_connected' => const NodeRefused(NodeRefusal.wifiLost),
+        'invalid_uri' => const NodeRefused(NodeRefusal.invalidBrokerUri),
+        'storage' => const NodeRefused(NodeRefusal.storage),
+        _ => NodeRefused(NodeRefusal.unexpected, code: e.error),
+      };
 
   /// The registration result, for the finish screen ("new" vs "re-added").
   bool get created => _registration?.created ?? false;

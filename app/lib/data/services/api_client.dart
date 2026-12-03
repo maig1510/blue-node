@@ -9,23 +9,34 @@ import '../../domain/models/tank.dart';
 import '../../domain/models/tank_level.dart';
 import 'api_exception.dart';
 
-/// Override at run time so the same build works on emulator and phone:
-///   flutter run --dart-define=API_BASE=http://10.0.2.2:8000
-/// The default is this dev machine on the LAN (same IP the firmware uses for
-/// the broker), which is what a real phone on the same WiFi needs.
-const apiBase = String.fromEnvironment(
-  'API_BASE',
-  defaultValue: 'http://192.168.100.129:8000',
-);
-
 const _timeout = Duration(seconds: 4);
 
 class ApiClient {
-  ApiClient({http.Client? httpClient, this.baseUrl = apiBase})
+  /// [baseUrl] is asked again for every request, so a server changed in the
+  /// settings applies from the next request on - no new client, and no new
+  /// stores holding on to the old one. The app passes SettingsStore's address;
+  /// tests pass a constant.
+  ApiClient({http.Client? httpClient, required this._baseUrl})
     : _http = httpClient ?? http.Client();
 
   final http.Client _http;
-  final String baseUrl;
+  final String Function() _baseUrl;
+
+  /// The server requests go to right now.
+  String get baseUrl => _baseUrl();
+
+  /// Whether [candidateBaseUrl] answers like a blue-node backend, before the
+  /// settings switch to it. Completes normally when it does; throws
+  /// [ApiException] when it cannot be reached or answers something else.
+  ///
+  /// GET /tanks rather than a dedicated health route: it is cheap, it exists
+  /// on every backend version, and it proves the address is the API and not
+  /// just some web server.
+  Future<void> checkServer(String candidateBaseUrl) async {
+    const path = '/tanks';
+    final (_, body) = await _request('GET', path, base: candidateBaseUrl);
+    _parse('GET', path, () => body as List);
+  }
 
   // Tanks
 
@@ -150,11 +161,16 @@ class ApiClient {
   }) async => (await _request(method, path, body: body)).$2;
 
   /// Like [_send], for the callers that also need the success status code.
+  /// [base] overrides the configured server, for [checkServer].
   Future<(int, Object?)> _request(
     String method,
     String path, {
     Map<String, dynamic>? body,
+    String? base,
   }) async {
+    // Read once: the address must not change between the request and the
+    // error that names it.
+    final baseUrl = base ?? this.baseUrl;
     final request = http.Request(method, Uri.parse('$baseUrl$path'));
     if (body != null) {
       request.headers['content-type'] = 'application/json';

@@ -1,0 +1,457 @@
+{
+  "@@locale": "en",
+
+  "languageName": "English",
+  "@languageName": {
+    "description": "This language's name in itself, as the language picker lists it: 'English', 'Slovenčina'. Never a translation of the word 'English'."
+  },
+
+  "commonRefresh": "Refresh",
+  "commonRetry": "Try again",
+  "commonCancel": "Cancel",
+  "commonOk": "OK",
+  "commonBack": "Back",
+  "commonClose": "Close",
+  "commonEdit": "Edit",
+  "commonDelete": "Delete",
+  "commonRemove": "Remove",
+  "commonSave": "Save",
+  "commonSaveChanges": "Save changes",
+  "commonLoading": "Loading…",
+  "commonName": "Name",
+
+  "navTanks": "Tanks",
+  "@navTanks": {
+    "description": "Bottom navigation: the tank list."
+  },
+  "navDevices": "Devices",
+  "@navDevices": {
+    "description": "Bottom navigation: the list of sensor nodes."
+  },
+
+  "apiErrorUnreachable": "Server {address} is unreachable",
+  "@apiErrorUnreachable": {
+    "description": "The request never reached the server. The address is shown because a wrong one is the usual cause.",
+    "placeholders": {
+      "address": {
+        "type": "String",
+        "example": "http://192.168.1.10:8000"
+      }
+    }
+  },
+  "apiErrorBadResponse": "The server sent an unexpected answer",
+  "apiErrorNotFound": "Not found on the server",
+  "apiErrorConflict": "Conflicts with data on the server",
+  "apiErrorInvalidValue": "The server refused one of the values",
+  "apiErrorServer": "Server error (HTTP {status})",
+  "@apiErrorServer": {
+    "placeholders": {
+      "status": {
+        "type": "int",
+        "example": "500"
+      }
+    }
+  },
+  "apiErrorRejected": "The server refused the request (HTTP {status})",
+  "@apiErrorRejected": {
+    "placeholders": {
+      "status": {
+        "type": "int",
+        "example": "400"
+      }
+    }
+  },
+
+  "timeMeasuredToday": "Measured at {time}",
+  "@timeMeasuredToday": {
+    "description": "Under a screen title: when today's reading was taken.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:02:11"
+      }
+    }
+  },
+  "timeMeasuredOn": "Measured {date} at {time}",
+  "@timeMeasuredOn": {
+    "description": "Under a screen title: when an older reading was taken.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 20"
+      },
+      "time": {
+        "type": "String",
+        "example": "14:02"
+      }
+    }
+  },
+  "timeNeverSeen": "not heard from yet",
+  "@timeNeverSeen": {
+    "description": "A device that has never reported."
+  },
+  "timeJustNow": "just now",
+  "timeMinutesAgo": "{minutes} min ago",
+  "@timeMinutesAgo": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeHoursAgo": "{hours} h ago",
+  "@timeHoursAgo": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "timeDaysAgo": "{days, plural, =1{1 day ago} other{{days} days ago}}",
+  "@timeDaysAgo": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+
+  "tanksAdd": "Add tank",
+  "tanksEmpty": "No tanks yet.\nAdd the first one with the button below.",
+  "tankLowLevel": "Low level",
+  "tankNoReading": "No reading",
+  "@tankNoReading": {
+    "description": "A tank with no level to show: no sensor, or nothing measured yet."
+  },
+
+  "tankShapeCylinder": "Cylinder",
+  "tankShapeRectangular": "Rectangular",
+  "tankShapeTriangular": "Triangular",
+  "tankDimensionDiameter": "Diameter",
+  "tankDimensionWidth": "Width",
+  "tankDimensionDepth": "Depth",
+  "tankDimensionBase": "Base",
+  "tankDimensionTriangleHeight": "Triangle height",
+  "@tankDimensionTriangleHeight": {
+    "description": "The altitude of the triangular floor plan - shown next to the tank's own height, so it must say which height it is."
+  },
+  "tankDimensionTriangleHeightHint": "Height of the triangle in the floor plan, not the tank's height",
+
+  "tankGone": "This tank no longer exists",
+  "tankDeleteTitle": "Delete tank?",
+  "tankDeleteMessage": "\"{name}\" will be deleted for good, along with its measurement history. Its sensor stays; it is only freed.",
+  "@tankDeleteMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tankWater": "Water",
+  "tankVolume": "Volume",
+  "tankCapacity": "Capacity",
+  "tankInfo": "Tank",
+  "@tankInfo": {
+    "description": "Title of the card with the tank's shape and dimensions."
+  },
+  "tankShape": "Shape",
+  "tankHeight": "Height",
+  "tankSensors": "Sensors",
+  "tankNoSensor": "No sensor",
+  "tankNoSensorHint": "Assign one on the Devices tab.",
+  "tankSensorOffset": "Sensor offset {offset}",
+  "@tankSensorOffset": {
+    "placeholders": {
+      "offset": {
+        "type": "String",
+        "example": "30 mm"
+      }
+    }
+  },
+  "tankNothingMeasured": "The sensor has not measured anything yet.",
+  "tankNoSensorAssigned": "This tank has no sensor assigned.",
+
+  "weatherTitle": "Weather",
+  "weatherSensorSilent": "The environment sensor is not responding",
+  "weatherTemperature": "temperature",
+  "weatherHumidity": "humidity",
+  "weatherPressure": "pressure",
+  "weatherFrost": "Frost",
+  "@weatherFrost": {
+    "description": "Screen-reader label of the temperature badge below freezing."
+  },
+  "weatherHeat": "Hot",
+  "@weatherHeat": {
+    "description": "Screen-reader label of the temperature badge in the heat."
+  },
+
+  "tankFormEditTitle": "Edit tank",
+  "tankFormNameRequired": "Enter a name",
+  "tankFormHeight": "Tank height",
+  "tankFormHeightHint": "Vertical height from the bottom to the top edge",
+  "tankFormSensor": "Sensor",
+  "tankFormSensorHint": "The device that measures this tank's level",
+  "tankFormNoSensor": "None",
+  "tankFormSensorElsewhere": "{device} (measures {tank})",
+  "@tankFormSensorElsewhere": {
+    "description": "A sensor that already watches another tank, greyed out in the picker.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "tank": {
+        "type": "String"
+      }
+    }
+  },
+  "tankFormOtherTank": "another tank",
+  "tankFormNumberRequired": "Enter a number",
+  "tankFormMustBePositive": "Must be greater than 0",
+  "tankFormAssignFailed": "Tank saved, but assigning the sensor failed: {error}",
+  "@tankFormAssignFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "devicesAdd": "Add device",
+  "devicesEmpty": "No devices.\nAdd the first one with the Add device button - you pair it over Bluetooth and give it WiFi.",
+  "devicesNoTank": "no tank",
+  "deviceOnline": "Online",
+  "deviceOffline": "Offline",
+  "deviceFirmwareShort": "fw {version}",
+  "@deviceFirmwareShort": {
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.1.0"
+      }
+    }
+  },
+
+  "deviceGone": "This device no longer exists",
+  "deviceRemoveTitle": "Remove device?",
+  "deviceRemoveMessage": "\"{name}\" will be removed and reset to factory settings. Add it again with the Add device button. The tank's measurement history stays.",
+  "@deviceRemoveMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceRemoveOffline": "The device is offline right now - it will be wiped the next time it connects.",
+  "deviceSettings": "Settings",
+  "@deviceSettings": {
+    "description": "Title of the card with a device's tank and sensor offset."
+  },
+  "deviceTank": "Tank",
+  "deviceNoTank": "none",
+  "deviceSensorOffset": "Sensor offset",
+  "deviceInfo": "Device",
+  "@deviceInfo": {
+    "description": "Title of the card with a device's IDs and firmware."
+  },
+  "deviceNodeId": "Node ID",
+  "deviceMac": "MAC",
+  "deviceMacUnknown": "not reported yet",
+  "deviceFirmware": "Firmware",
+  "deviceLastSeen": "Last seen",
+  "deviceRegistered": "Registered",
+  "deviceReading": "Reading",
+  "deviceNothingMeasured": "Nothing measured yet",
+  "deviceDistanceToWater": "distance to the water",
+  "deviceEnvironmentSilent": "The environment sensor reports no values",
+
+  "deviceFormTitle": "Edit device",
+  "deviceFormNameHint": "Left empty, it shows {nodeId}",
+  "@deviceFormNameHint": {
+    "placeholders": {
+      "nodeId": {
+        "type": "String",
+        "example": "A4C1F82B70C8"
+      }
+    }
+  },
+  "deviceFormTankHint": "The tank whose level this device measures",
+  "deviceFormNoTank": "None",
+  "deviceFormTankTaken": "{tank} (sensor {sensor})",
+  "@deviceFormTankTaken": {
+    "description": "A tank another sensor already watches, greyed out in the picker.",
+    "placeholders": {
+      "tank": {
+        "type": "String"
+      },
+      "sensor": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceFormOffsetHint": "How many mm above the tank's top edge the sensor face sits",
+  "deviceFormOffsetInvalid": "Enter a whole number ≥ 0",
+  "deviceFormTankHasSensor": "This tank already has another sensor. Remove it from there first.",
+
+  "onboardingPreparing": "Getting Bluetooth ready…",
+  "onboardingConnecting": "Connecting to {name}…",
+  "@onboardingConnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "blue-node-70C8"
+      }
+    }
+  },
+  "onboardingConnectingUnnamed": "Connecting to the device…",
+  "onboardingConfirmTitle": "Briefly press the button on the device",
+  "onboardingConfirmMessage": "The LED on the device blinks blue quickly. Pressing the button confirms that you are the one adding it - a stranger's phone in range cannot do that without it.",
+  "onboardingTestingWifi": "The device is trying to join the WiFi…",
+  "onboardingTestingWifiMessage": "This can take up to half a minute.",
+  "onboardingRegistering": "Registering the device on the server…",
+  "onboardingFinishing": "The device is restarting and connecting…",
+  "onboardingFinishingMessage": "Waiting for its first message to the server.",
+  "onboardingFailed": "That did not work",
+  "onboardingBluetoothOffTitle": "Turn on Bluetooth",
+  "onboardingBluetoothOffMessage": "Devices are added over Bluetooth. Turn it on and try again.",
+  "onboardingBleUnsupportedTitle": "This phone does not support Bluetooth LE",
+  "onboardingBleUnsupportedMessage": "A device cannot be added without it.",
+  "onboardingBlePermissionTitle": "Bluetooth permission missing",
+  "onboardingBlePermissionMessage": "The app needs it to find the device nearby. Allow it and try again, or allow it in the phone's settings.",
+
+  "onboardingScanTitle": "Turn on pairing on the device",
+  "onboardingScanMessage": "Hold the button on the device for 3 seconds, until the LED starts blinking blue slowly. A new device is in pairing mode on its own right after power-on.",
+  "onboardingScanSearching": "Looking for devices nearby…",
+  "onboardingScanWifiChange": "WiFi change",
+  "@onboardingScanWifiChange": {
+    "description": "A node that already has a WiFi: pairing it again only changes the network."
+  },
+  "onboardingScanAlreadyAdded": "Already added",
+  "onboardingSignal": "Signal {rssi} dBm, {distance}",
+  "@onboardingSignal": {
+    "placeholders": {
+      "rssi": {
+        "type": "int",
+        "example": "-58"
+      },
+      "distance": {
+        "type": "String",
+        "example": "very close"
+      }
+    }
+  },
+  "onboardingSignalVeryClose": "very close",
+  "onboardingSignalClose": "close",
+  "onboardingSignalFar": "far",
+
+  "onboardingWifiTitle": "Choose a WiFi for the device",
+  "onboardingWifiMessage": "The device only joins 2.4 GHz networks.",
+  "onboardingWifiNetworks": "Networks in range of the device",
+  "onboardingWifiRescan": "Search again",
+  "onboardingWifiOther": "Other network…",
+  "onboardingWifiSsid": "Network name (SSID)",
+  "onboardingWifiPassword": "Password",
+  "onboardingWifiOpenHint": "Leave empty for an open network",
+  "onboardingWifiShowPassword": "Show password",
+  "onboardingWifiHidePassword": "Hide password",
+  "onboardingWifiPasswordTooLong": "The password can have at most 63 characters (or 64 hexadecimal digits). Accented characters count twice.",
+  "onboardingWifiSsidTooLong": "The network name can have at most 32 characters (fewer with accents).",
+  "onboardingWifiConnect": "Connect",
+  "onboardingWifiBack": "Back to the device list",
+
+  "wifiProblemInvalid": "Invalid network name or password (the password has 8 to 63 characters or 64 hexadecimal digits).",
+  "wifiProblemBusy": "The device cannot start a WiFi test right now. Try again.",
+  "wifiProblemWrongPassword": "Wrong WiFi password.",
+  "wifiProblemNetworkNotFound": "The device cannot see this network. Is it in range and on 2.4 GHz?",
+  "wifiProblemTimeout": "Joining the WiFi took too long.",
+  "wifiProblemFailed": "Joining the WiFi failed.",
+
+  "onboardingFailBluetooth": "Bluetooth cannot be used: {detail}",
+  "@onboardingFailBluetooth": {
+    "description": "detail is the platform's own message, not translated.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingFailScan": "Looking for devices failed: {detail}",
+  "@onboardingFailScan": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingFailFirmware": "The device has unsupported firmware (protocol {version}). Update the app.",
+  "@onboardingFailFirmware": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingFailConnection": "The connection to the device failed: {detail}",
+  "@onboardingFailConnection": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingFailConfirmTimeout": "Confirmation timed out. Hold the button on the device for 3 s and try again - press it briefly once connected.",
+  "onboardingFailRegistration": "Registering on the server failed: {error}",
+  "@onboardingFailRegistration": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingFailDisconnected": "The device closed the connection. Hold its button for 3 s and try again.",
+  "onboardingFailNotConfirmed": "The device was not confirmed with its button. Try again.",
+  "onboardingFailWifiLost": "The device lost its WiFi before finishing.",
+  "onboardingFailInvalidUri": "The server sent an invalid broker address.",
+  "onboardingFailStorage": "The device could not save its settings.",
+  "onboardingFailUnexpected": "The device gave an unexpected answer ({code}).",
+  "@onboardingFailUnexpected": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+
+  "onboardingDoneOnline": "The device is online",
+  "onboardingDoneNew": "The first readings are already on their way to the server.",
+  "onboardingDoneKnown": "The device was added before - its name, tank and history stayed. Only the WiFi changed.",
+  "onboardingDoneAdded": "The device is added",
+  "onboardingDoneUncertain": "The connection broke while handing over the settings, and the device has not reported yet. If it does not show up as online within a few minutes, add it again - its name and tank stay.",
+  "onboardingDoneSilent": "It has not reported to the server yet, though. If it does not show up as online within a few minutes, check that the broker is running and that the device is in WiFi range.",
+  "onboardingDoneSave": "Save and finish",
+  "onboardingDoneLater": "Set up later",
+
+  "settingsTitle": "Settings",
+  "settingsLanguage": "Language",
+  "settingsLanguageSystem": "System default",
+  "settingsServer": "Server address",
+  "settingsServerDefault": "{address} (default)",
+  "@settingsServerDefault": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsServerHelper": "Default: {address}",
+  "@settingsServerHelper": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsServerInvalid": "Enter an address like http://192.168.1.10:8000",
+  "settingsServerUseDefault": "Default",
+  "settingsServerSaveAnyway": "Save anyway",
+  "settingsServerChanged": "Server changed"
+}

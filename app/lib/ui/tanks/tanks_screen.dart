@@ -4,14 +4,18 @@ import 'package:provider/provider.dart';
 import '../../data/stores/tank_store.dart';
 import '../../domain/models/tank.dart';
 import '../../domain/models/tank_level.dart';
+import '../../l10n/l10n.dart';
 import '../../utils/formatters.dart';
+import '../core/api_error_text.dart';
 import '../core/widgets/async_view.dart';
 import '../core/widgets/brand.dart';
 import '../core/widgets/icon_badge.dart';
 import '../core/widgets/list_card.dart';
 import '../core/widgets/status_chip.dart';
+import '../settings/widgets/settings_button.dart';
 import 'tank_detail_screen.dart';
 import 'tank_form_screen.dart';
+import 'tank_shape_text.dart';
 import 'widgets/level_gauge.dart';
 import 'widgets/tank_chips.dart';
 
@@ -37,6 +41,8 @@ class TanksScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Scaffold(
       appBar: AppBar(
         // The screen's name is on the navigation bar; the top carries the brand.
@@ -45,14 +51,15 @@ class TanksScreen extends StatelessWidget {
           IconButton(
             onPressed: () => _refresh(context),
             icon: const Icon(Icons.refresh),
-            tooltip: 'Obnoviť',
+            tooltip: l10n.commonRefresh,
           ),
+          const SettingsButton(),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openForm(context),
         icon: const Icon(Icons.add),
-        label: const Text('Pridať nádrž'),
+        label: Text(l10n.tanksAdd),
       ),
       // Only the list rebuilds on a store change; the app bar and button do not
       // depend on it.
@@ -61,10 +68,9 @@ class TanksScreen extends StatelessWidget {
           return AsyncView(
             loading: store.loading,
             loaded: store.loaded,
-            error: store.error,
+            error: store.error == null ? null : l10n.apiError(store.error!),
             isEmpty: store.tanks.isEmpty,
-            emptyMessage:
-                'Zatiaľ žiadne nádrže.\nPridaj prvú tlačidlom nižšie.',
+            emptyMessage: l10n.tanksEmpty,
             onRetry: () => _refresh(context),
             child: RefreshIndicator(
               onRefresh: () => _refresh(context),
@@ -101,19 +107,22 @@ class _TankTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final level = this.level;
 
     return ListCard(
       // The footprint icon says what shape this is.
       leading: IconBadge(icon: tank.shapeInfo.icon),
       title: tank.name,
-      subtitle: tank.shapeInfo.label,
-      trailing: _levelChip(level),
+      subtitle: l10n.tankShapeName(tank.shapeInfo),
+      trailing: _levelChip(l10n, level),
       bar: LevelBar(fraction: level?.fraction ?? 0),
-      footerStart: Text(level == null ? '—' : formatPercent(level.percent)),
+      footerStart: Text(
+        level == null ? '—' : l10n.formatPercent(level.percent),
+      ),
       footerEnd: level == null
           ? null
-          : Text(formatVolumeOfCapacity(level.volumeL, level.capacityL)),
+          : Text(l10n.formatVolumeOfCapacity(level.volumeL, level.capacityL)),
       onTap: onTap,
     );
   }
@@ -122,7 +131,7 @@ class _TankTile extends StatelessWidget {
 /// What a row says about its level - only when there is something to say: a
 /// warning when the water runs low, or that there is no reading at all. A tank
 /// that is fine gets no chip.
-StatusChip? _levelChip(TankLevel? level) {
-  if (level == null) return noReadingChip();
-  return level.isLow ? lowLevelChip() : null;
+StatusChip? _levelChip(AppLocalizations l10n, TankLevel? level) {
+  if (level == null) return noReadingChip(l10n);
+  return level.isLow ? lowLevelChip(l10n) : null;
 }

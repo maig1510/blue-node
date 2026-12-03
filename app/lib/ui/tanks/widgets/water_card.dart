@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/tank_level.dart';
+import '../../../l10n/l10n.dart';
 import '../../../utils/formatters.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/icon_badge.dart';
@@ -37,25 +38,26 @@ class WaterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final level = this.level;
 
     return PastelCard(
       tone: context.colors.water,
-      title: 'Voda',
+      title: l10n.tankWater,
       icon: Icons.water_drop_outlined,
       // Only ever a warning: a tank with plenty of water says nothing.
-      trailing: (level?.isLow ?? false) ? lowLevelChip() : null,
+      trailing: (level?.isLow ?? false) ? lowLevelChip(l10n) : null,
       child: switch (level) {
         final level? => LayoutBuilder(
           builder: (context, constraints) {
             final ring = _Ring(level: level);
             final volume = _Figure(
-              label: 'Objem',
-              value: formatLitres(level.volumeL),
+              label: l10n.tankVolume,
+              value: l10n.formatLitres(level.volumeL),
             );
             final capacity = _Figure(
-              label: 'Kapacita',
-              value: formatLitres(level.capacityL),
+              label: l10n.tankCapacity,
+              value: l10n.formatLitres(level.capacityL),
             );
 
             if (constraints.maxWidth < _stackBelowWidth) {
@@ -117,7 +119,7 @@ class _Ring extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: formatPercentValue(level.percent),
+                text: context.l10n.formatPercentValue(level.percent),
                 style: theme.textTheme.headlineMedium?.copyWith(
                   color: ink,
                   fontWeight: FontWeight.w800,

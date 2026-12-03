@@ -1,0 +1,16 @@
+# gen-l10n: the app's texts live in lib/l10n/app_<language>.arb, and
+# AppLocalizations is generated from them on pub get, run and build.
+#
+# Adding a language: copy app_en.arb to app_<code>.arb, translate every value
+# (including languageName, which the settings screen shows), and run
+# `flutter gen-l10n`. It then appears in supportedLocales and in the language
+# picker on its own.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+# AppLocalizations.of(context) is non-null: the delegate is always installed.
+nullable-getter: false
+# The first supported locale is the fallback for a phone in a language the app
+# does not speak.
+preferred-supported-locales: [en]

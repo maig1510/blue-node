@@ -8,7 +8,9 @@ import '../../data/stores/device_store.dart';
 import '../../data/stores/tank_store.dart';
 import '../../domain/models/tank.dart';
 import '../../domain/models/tank_level.dart';
+import '../../l10n/l10n.dart';
 import '../../utils/formatters.dart';
+import '../core/api_error_text.dart';
 import '../core/polling_state.dart';
 import '../core/theme.dart';
 import '../core/widgets/confirm_dialog.dart';
@@ -20,6 +22,7 @@ import '../core/widgets/pastel_card.dart';
 import '../devices/device_detail_screen.dart';
 import '../devices/widgets/device_chips.dart';
 import 'tank_form_screen.dart';
+import 'tank_shape_text.dart';
 import 'widgets/water_card.dart';
 import 'widgets/weather_card.dart';
 
@@ -40,7 +43,8 @@ class _TankDetailScreenState extends State<TankDetailScreen>
   /// the list shows too.
   bool _polled = false;
 
-  String? _error;
+  /// The last poll failed; worded in build, so a language change rewords it.
+  ApiException? _error;
 
   @override
   Future<void> poll() async {
@@ -54,7 +58,7 @@ class _TankDetailScreenState extends State<TankDetailScreen>
       });
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _error = e);
     }
   }
 
@@ -66,13 +70,12 @@ class _TankDetailScreenState extends State<TankDetailScreen>
   }
 
   Future<void> _confirmDelete(Tank tank) async {
+    final l10n = context.l10n;
     final confirmed = await confirmDestructive(
       context,
-      title: 'Zmazať nádrž?',
-      message:
-          '„${tank.name}" sa zmaže natrvalo aj s históriou meraní. '
-          'Priradený senzor zostane, len sa uvoľní.',
-      confirmLabel: 'Zmazať',
+      title: l10n.tankDeleteTitle,
+      message: l10n.tankDeleteMessage(tank.name),
+      confirmLabel: l10n.commonDelete,
     );
     if (!confirmed || !mounted) return;
 
@@ -90,7 +93,7 @@ class _TankDetailScreenState extends State<TankDetailScreen>
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
-      showMessage(context, e.message, isError: true);
+      showMessage(context, l10n.apiError(e), isError: true);
       startPolling();
     }
   }
@@ -99,12 +102,13 @@ class _TankDetailScreenState extends State<TankDetailScreen>
   Widget build(BuildContext context) {
     return Consumer2<TankStore, DeviceStore>(
       builder: (context, tankStore, deviceStore, _) {
+        final l10n = context.l10n;
         final tank = tankStore.byId(widget.tankId);
         if (tank == null) {
           // The list is loaded and the tank is not in it: deleted elsewhere.
           // Before that, it simply has not arrived yet.
           return tankStore.loaded
-              ? const GoneScreen(title: 'Nádrž už neexistuje')
+              ? GoneScreen(title: l10n.tankGone)
               : const Scaffold(
                   body: Center(child: CircularProgressIndicator()),
                 );
@@ -113,6 +117,7 @@ class _TankDetailScreenState extends State<TankDetailScreen>
         final devices = deviceStore.forTank(tank.id);
         final colors = context.colors;
         final level = tankStore.levels[tank.id];
+        final error = _error;
 
         return Scaffold(
           appBar: AppBar(
@@ -121,28 +126,28 @@ class _TankDetailScreenState extends State<TankDetailScreen>
               IconButton(
                 onPressed: () => _edit(tank),
                 icon: const Icon(Icons.edit_outlined),
-                tooltip: 'Upraviť',
+                tooltip: l10n.commonEdit,
               ),
               IconButton(
                 onPressed: () => _confirmDelete(tank),
                 icon: const Icon(Icons.delete_outline),
-                tooltip: 'Zmazať',
+                tooltip: l10n.commonDelete,
               ),
             ],
           ),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (_error != null)
+              if (error != null)
                 Card(
                   color: Theme.of(context).colorScheme.errorContainer,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(_error!),
+                    child: Text(l10n.apiError(error)),
                   ),
                 ),
               const SizedBox(height: 8),
-              _buildWater(level, hasSensor: devices.isNotEmpty),
+              _buildWater(l10n, level, hasSensor: devices.isNotEmpty),
               // The weather comes from the same reading as the level; with no
               // reading there is nothing to show, not even a fault.
               if (level != null) ...[
@@ -152,16 +157,16 @@ class _TankDetailScreenState extends State<TankDetailScreen>
               const SizedBox(height: 12),
               PastelCard(
                 tone: colors.yellow,
-                title: 'Nádrž',
+                title: l10n.tankInfo,
                 soft: true,
                 child: Column(
                   children: [
-                    InfoRow('Tvar', tank.shapeInfo.label),
-                    InfoRow('Výška', formatCm(tank.heightCm)),
-                    for (final field in tank.shapeInfo.fields)
+                    InfoRow(l10n.tankShape, l10n.tankShapeName(tank.shapeInfo)),
+                    InfoRow(l10n.tankHeight, l10n.formatCm(tank.heightCm)),
+                    for (final dimension in tank.shapeInfo.dimensions)
                       InfoRow(
-                        field.label,
-                        formatCm(tank.dimensions[field.key] ?? 0),
+                        l10n.tankDimensionName(dimension),
+                        l10n.formatCm(tank.dimensions[dimension.key] ?? 0),
                       ),
                   ],
                 ),
@@ -169,16 +174,16 @@ class _TankDetailScreenState extends State<TankDetailScreen>
               const SizedBox(height: 12),
               PastelCard(
                 tone: colors.blue,
-                title: 'Senzory',
+                title: l10n.tankSensors,
                 soft: true,
                 child: Column(
                   children: [
                     if (devices.isEmpty)
-                      const ListTile(
+                      ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.sensors_off_outlined),
-                        title: Text('Žiadny senzor'),
-                        subtitle: Text('Prirad ho v záložke Zariadenia.'),
+                        leading: const Icon(Icons.sensors_off_outlined),
+                        title: Text(l10n.tankNoSensor),
+                        subtitle: Text(l10n.tankNoSensorHint),
                       )
                     else
                       for (final device in devices)
@@ -187,9 +192,11 @@ class _TankDetailScreenState extends State<TankDetailScreen>
                           leading: const IconBadge(icon: Icons.sensors),
                           title: Text(device.label),
                           subtitle: Text(
-                            'Posun senzora ${formatMm(device.sensorOffsetMm)}',
+                            l10n.tankSensorOffset(
+                              l10n.formatMm(device.sensorOffsetMm),
+                            ),
                           ),
-                          trailing: deviceStatusChip(device.isOnline),
+                          trailing: deviceStatusChip(l10n, device.isOnline),
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(
                               builder: (_) =>
@@ -207,16 +214,20 @@ class _TankDetailScreenState extends State<TankDetailScreen>
     );
   }
 
-  Widget _buildWater(TankLevel? level, {required bool hasSensor}) {
+  Widget _buildWater(
+    AppLocalizations l10n,
+    TankLevel? level, {
+    required bool hasSensor,
+  }) {
     if (level != null) return WaterCard(level: level);
-    if (!_polled) return const WaterCard.empty(emptyTitle: 'Načítavam…');
+    if (!_polled) return WaterCard.empty(emptyTitle: l10n.commonLoading);
 
     // The API says 404 for both; which one it is, the device list knows.
     return WaterCard.empty(
-      emptyTitle: 'Bez merania',
+      emptyTitle: l10n.tankNoReading,
       emptyMessage: hasSensor
-          ? 'Senzor zatiaľ nič nenameral.'
-          : 'Nádrž nemá priradený senzor.',
+          ? l10n.tankNothingMeasured
+          : l10n.tankNoSensorAssigned,
     );
   }
 }
