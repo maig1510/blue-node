@@ -5,7 +5,7 @@ registers the node's MAC through POST /devices before the node learns its
 broker address). Anything published under a node_id without a row - a node
 that skipped onboarding, a stale simulator, a retained message left over from
 an older schema - is dropped here, and logged once per UNKNOWN_LOG_INTERVAL_S
-so a node publishing every second cannot flood the log.
+(see config.py) so a node publishing every second cannot flood the log.
 
 There is no node_id -> devices.id cache: every message looks its device up
 afresh (see resolve()), so there is nothing to go stale when a device is
@@ -16,21 +16,12 @@ main.py owns the connection and replaces it when Postgres goes away.
 """
 
 import logging
-import os
 import time
 
+from config import settings
 from telemetry import Reading
 
 log = logging.getLogger("ingest.devices")
-
-# How often a device's own row may be written from telemetry (newest reading
-# and last_seen_at). Telemetry arrives once a second, and an UPDATE per
-# message would be almost entirely write amplification; the app polls the
-# device's reading every 3 s, so a few seconds of lag cost nothing.
-DEVICE_UPDATE_INTERVAL_S = float(os.getenv("DEVICE_UPDATE_INTERVAL_S", "5"))
-
-# How often a message from the same unregistered node may be logged.
-UNKNOWN_LOG_INTERVAL_S = float(os.getenv("UNKNOWN_LOG_INTERVAL_S", "60"))
 
 RESOLVE_SQL = "SELECT id, tank_id, sensor_offset_mm FROM devices WHERE node_id = %s"
 
@@ -82,7 +73,7 @@ def note_unknown(node_id: str, category: str):
     """Log that a message from an unregistered node was dropped, rate-limited."""
     now = time.monotonic()
     last = _unknown_logged.get(node_id)
-    if last is not None and now - last < UNKNOWN_LOG_INTERVAL_S:
+    if last is not None and now - last < settings.unknown_log_interval_s:
         return
     _unknown_logged[node_id] = now
     log.warning("Dropping %s from unregistered node %s (not onboarded)", category, node_id)
@@ -106,7 +97,7 @@ def record_reading(conn, device_id: int, reading: Reading):
     """
     now = time.monotonic()
     last = _touched.get(device_id)
-    if last is not None and now - last < DEVICE_UPDATE_INTERVAL_S:
+    if last is not None and now - last < settings.device_update_interval_s:
         return
 
     with conn.cursor() as cur:

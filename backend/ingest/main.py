@@ -16,7 +16,6 @@ dropped - see devices.py.
 
 import json
 import logging
-import os
 import time
 
 import paho.mqtt.client as mqtt
@@ -24,15 +23,17 @@ import psycopg
 
 import devices
 import telemetry
+from config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ingest")
 
-MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
-MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
-MQTT_TELEMETRY_TOPIC = os.getenv("MQTT_TELEMETRY_TOPIC", "blue-node/+/telemetry")
-MQTT_STATE_TOPIC = os.getenv("MQTT_STATE_TOPIC", "blue-node/+/state")
-PG_DSN = os.getenv("PG_DSN", "postgresql://blue:blue@timescaledb:5432/bluenode")
+# What ingest subscribes to, under the topic root the firmware uses
+# (NODE_PROTOCOL_ROOT_DEFAULT in node_protocol.h; the api's broker.TOPIC_ROOT).
+# Constants, not settings: they are the contract with the firmware, and
+# on_message() below takes every topic apart as exactly root/node_id/category.
+TELEMETRY_TOPIC = "blue-node/+/telemetry"
+STATE_TOPIC = "blue-node/+/state"
 
 # The history belongs to the tank (see the telemetry comment in init.sql):
 # tank_id and the sensor's offset come from the device row as it is at this
@@ -55,7 +56,7 @@ def connect_pg():
     """
     while True:
         try:
-            conn = psycopg.connect(PG_DSN, autocommit=True)
+            conn = psycopg.connect(settings.pg_dsn, autocommit=True)
             log.info("Connected to TimescaleDB")
             return conn
         except psycopg.OperationalError as exc:
@@ -71,10 +72,10 @@ def on_connect(client, userdata, flags, reason_code, properties):
     # back on their own after a broker restart. The QoS matches what the
     # firmware publishes at (see the policy table in node_protocol.h): telemetry
     # is fire-and-forget, state is worth a redelivery.
-    client.subscribe(MQTT_TELEMETRY_TOPIC, qos=0)
-    client.subscribe(MQTT_STATE_TOPIC, qos=1)
+    client.subscribe(TELEMETRY_TOPIC, qos=0)
+    client.subscribe(STATE_TOPIC, qos=1)
     log.info("Connected to broker, subscribed to %s and %s",
-             MQTT_TELEMETRY_TOPIC, MQTT_STATE_TOPIC)
+             TELEMETRY_TOPIC, STATE_TOPIC)
 
 
 def on_disconnect(client, userdata, flags, reason_code, properties):
@@ -154,7 +155,7 @@ def main():
     client.on_disconnect = on_disconnect
     client.on_message = on_message
 
-    client.connect(MQTT_HOST, MQTT_PORT, keepalive=60)
+    client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=60)
     # loop_forever() handles reconnects itself, so there is no retry loop here.
     client.loop_forever()
 

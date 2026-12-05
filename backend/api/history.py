@@ -16,12 +16,12 @@ net distances and the tank as it is now - so correcting a tank's height also
 corrects its history.
 """
 
-import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import calculators
 from calculators import TankCalculator
+from config import settings
 from models import HistoryPoint, TankHistory
 
 # The most points one answer should hold. A phone chart is a few hundred
@@ -47,12 +47,6 @@ BUCKETS = (
     timedelta(hours=12),
     timedelta(days=1),
 )
-
-# Buckets are cut at local midnight, local full hours: a daily point is a day
-# as the user lives it, not a UTC day that starts at one in the morning. The
-# server's zone rather than the phone's - Flutter has no portable way to name
-# the phone's zone, and the server stands where the tanks do.
-TIMEZONE = os.getenv("HISTORY_TIMEZONE", "Europe/Bratislava")
 
 # What one bucket is made of, from the raw readings: the same sums, counts
 # and extremes the summaries store, so every source answers with the same
@@ -264,7 +258,12 @@ def read(cur, tank: dict, start: datetime, end: datetime, now: datetime) -> Tank
         query(resolution.source),
         {
             "bucket": resolution.bucket,
-            "timezone": TIMEZONE,
+            # Buckets are cut at local midnight, local full hours: a daily
+            # point is a day as the user lives it, not a UTC day that starts at
+            # one in the morning. The server's zone rather than the phone's -
+            # Flutter has no portable way to name the phone's zone, and the
+            # server stands where the tanks do. HISTORY_TIMEZONE, see config.py.
+            "timezone": settings.history_timezone,
             "tank_id": tank["id"],
             "start": start,
             "end": end,

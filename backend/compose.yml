@@ -63,8 +63,6 @@ services:
     environment:
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
-      MQTT_TELEMETRY_TOPIC: "blue-node/+/telemetry"
-      MQTT_STATE_TOPIC: "blue-node/+/state"
       DEVICE_UPDATE_INTERVAL_S: "5"
       PG_DSN: postgresql://blue:blue@timescaledb:5432/bluenode
 

@@ -10,7 +10,6 @@ request does then shares one connection and one transaction, and the commit or
 rollback happens in exactly one place - get_conn() below.
 """
 
-import os
 from collections.abc import Iterator
 from typing import Annotated
 
@@ -18,12 +17,12 @@ import psycopg
 from fastapi import Depends
 from psycopg.rows import dict_row
 
-PG_DSN = os.getenv("PG_DSN", "postgresql://blue:blue@timescaledb:5432/bluenode")
+from config import settings
 
 
 def connect():
     """Open a connection as a context manager. Raises psycopg.OperationalError."""
-    return psycopg.connect(PG_DSN, connect_timeout=5, row_factory=dict_row)
+    return psycopg.connect(settings.pg_dsn, connect_timeout=5, row_factory=dict_row)
 
 
 def get_conn() -> Iterator[psycopg.Connection]:

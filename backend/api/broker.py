@@ -18,15 +18,13 @@ reconnect when the broker restarts.
 
 import json
 import logging
-import os
 import uuid
 
 import paho.mqtt.client as mqtt
 
-log = logging.getLogger("api.broker")
+from config import settings
 
-MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
-MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+log = logging.getLogger("api.broker")
 
 # The topic root the firmware uses (NODE_PROTOCOL_ROOT_DEFAULT in
 # node_protocol.h); ingest subscribes under the same one.
@@ -64,9 +62,11 @@ def publish_retained(topic: str, payload: str | bytes) -> None:
     )
     client.connect_timeout = TIMEOUT_S
     try:
-        client.connect(MQTT_HOST, MQTT_PORT, keepalive=30)
+        client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=30)
     except (OSError, ValueError) as exc:
-        raise BrokerUnavailable(f"broker {MQTT_HOST}:{MQTT_PORT} unreachable: {exc}") from exc
+        raise BrokerUnavailable(
+            f"broker {settings.mqtt_host}:{settings.mqtt_port} unreachable: {exc}"
+        ) from exc
 
     client.loop_start()
     try:

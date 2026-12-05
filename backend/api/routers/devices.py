@@ -6,13 +6,13 @@ the newest reading is kept on the row by ingest.
 """
 
 import logging
-import os
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Response
 
 import broker
 import db
+from config import settings
 from models import (
     Device,
     DeviceCreate,
@@ -25,11 +25,6 @@ from models import (
 log = logging.getLogger("api.devices")
 
 router = APIRouter(tags=["devices"])
-
-# The broker address as seen from a node on the WiFi, not from inside the
-# compose network: onboarding hands it to the node over BLE. Unset means
-# onboarding cannot work at all, which POST /devices reports as such.
-MQTT_PUBLIC_URI = os.getenv("MQTT_PUBLIC_URI")
 
 DEVICE_COLUMNS = """
     id, node_id, mac_address::text AS mac_address, name, tank_id,
@@ -84,7 +79,7 @@ def register_device(device: DeviceCreate, response: Response, conn: db.ConnDep):
     itself on its very first connect. The broker being unreachable is a 503
     here, not a warning - the node could not connect to it either.
     """
-    if not MQTT_PUBLIC_URI:
+    if not settings.mqtt_public_uri:
         raise HTTPException(
             status_code=500, detail="MQTT_PUBLIC_URI is not configured on the api service"
         )
@@ -112,7 +107,7 @@ def register_device(device: DeviceCreate, response: Response, conn: db.ConnDep):
         else:
             log.info("Registered device %s (id %s)", row["node_id"], row["id"])
 
-    return DeviceRegistration(**row, broker_uri=MQTT_PUBLIC_URI)
+    return DeviceRegistration(**row, broker_uri=settings.mqtt_public_uri)
 
 
 @router.get("/devices/{device_id}", response_model=Device)
