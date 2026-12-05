@@ -60,6 +60,14 @@ services:
     image: docker.io/timescale/timescaledb:2.32.2-pg17
     restart: unless-stopped
 
+    # TimescaleDB reports to Timescale by default, once a day: a database id,
+    # the OS, versions, table counts and sizes. A server in someone's home has
+    # no reason to. Switched off on the command line, which reaches every
+    # database: the image's own switch (TIMESCALEDB_TELEMETRY) lives in an
+    # init script that the initdb.d mount below replaces, and would only ever
+    # reach a new database anyway.
+    command: ["postgres", "-c", "timescaledb.telemetry_level=off"]
+
     networks:
       - bluenet
 
@@ -73,7 +81,10 @@ services:
 
     volumes:
       - timescale_data:/var/lib/postgresql/data
-      # init.sql runs only on the first boot of an empty volume.
+      # init.sql runs only on the first boot of an empty volume. The folder
+      # replaces the image's own init scripts, so timescaledb-tune never runs
+      # either (it would give Postgres a quarter of the host's memory); the
+      # Postgres defaults are plenty for a handful of nodes.
       - ./infra/timescale:/docker-entrypoint-initdb.d:ro,Z
 
   ingest:
