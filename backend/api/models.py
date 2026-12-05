@@ -190,3 +190,54 @@ class Reading(BaseModel):
     distance_mm: int | None = None
     time: datetime
     environment: Environment | None = None
+
+
+class HistoryPoint(BaseModel):
+    """One bucket of a tank's history: its averages and extremes.
+
+    time is where the bucket starts; TankHistory.bucket_s says how long it
+    is. Every value is null when the bucket had no reading of it - a level
+    without an environment while the BME280 was silent. A bucket without
+    any reading has no point at all, so a gap in the points is a gap in the
+    measurements.
+
+    The level is in both forms the app can show, percent and litres, each
+    from the tank as it is now (see history.py).
+    """
+
+    time: datetime
+    percent: float | None = None
+    percent_min: float | None = None
+    percent_max: float | None = None
+    volume_l: float | None = None
+    volume_min_l: float | None = None
+    volume_max_l: float | None = None
+    temperature_c: float | None = None
+    temperature_min_c: float | None = None
+    temperature_max_c: float | None = None
+    humidity_pct: float | None = None
+    humidity_min_pct: float | None = None
+    humidity_max_pct: float | None = None
+    pressure_hpa: float | None = None
+    pressure_min_hpa: float | None = None
+    pressure_max_hpa: float | None = None
+
+
+class TankHistory(BaseModel):
+    """What GET /tanks/{id}/history answers.
+
+    from and to are the period actually covered: to is cut back to the
+    server's clock when it asked for the future. Spelled "from"/"to" on the
+    wire, like the query; start/end in Python, where "from" is a keyword.
+    capacity_l comes along so a chart in litres can scale its axis to the
+    tank without a second request.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    tank_id: int
+    start: datetime = Field(alias="from")
+    end: datetime = Field(alias="to")
+    bucket_s: int
+    capacity_l: float
+    points: list[HistoryPoint]

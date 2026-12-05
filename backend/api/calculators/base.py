@@ -69,7 +69,16 @@ class TankCalculator(ABC):
         level or 112 % is a worse answer than a clamped one, and callers still
         get distance_mm back to judge for themselves.
         """
-        water = self.height_mm - (distance_mm - sensor_offset_mm)
+        return self.water_height_from_net_mm(distance_mm - sensor_offset_mm)
+
+    def water_height_from_net_mm(self, net_distance_mm: float) -> float:
+        """Like water_height_mm, from a distance the offset is already taken off.
+
+        The history summaries store distances in that form (see telemetry_1m
+        in init.sql): each reading's own offset is subtracted before they are
+        averaged, so a minute or a day of them is one net distance.
+        """
+        water = self.height_mm - net_distance_mm
         return max(0.0, min(self.height_mm, water))
 
     def fill_percentage(self, water_height_mm: float) -> float:

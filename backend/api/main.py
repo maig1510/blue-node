@@ -21,9 +21,11 @@ as open as the reads. Acceptable for a LAN development setup, not beyond it.
 
 import logging
 import os
+from datetime import datetime, timezone
+from typing import Annotated
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
@@ -31,6 +33,7 @@ from pydantic import ValidationError
 import broker
 import calculators
 import db
+import history
 from models import (
     Device,
     DeviceCreate,
@@ -40,6 +43,7 @@ from models import (
     Reading,
     Tank,
     TankCreate,
+    TankHistory,
     TankLevel,
     TankUpdate,
 )
@@ -406,3 +410,32 @@ def tank_level_now(tank_id: int):
                 environment=Environment.from_row(row),
                 **level,
             )
+
+
+@app.get("/tanks/{tank_id}/history", response_model=TankHistory)
+def tank_history(
+    tank_id: int,
+    start: Annotated[datetime, Query(alias="from")],
+    end: Annotated[datetime, Query(alias="to")],
+):
+    """The tank's history over [from, to), downsampled for a chart.
+
+    Both times are ISO 8601 with a zone, e.g. 2026-12-06T00:00:00+01:00 (a
+    "+" in a query string has to be sent as %2B). The answer holds at most a
+    few hundred points; how long each one is - from 30 seconds to a day -
+    follows from the length and the age of the period, see history.py.
+
+    422 for a period that makes no sense (no zone, from not before to,
+    longer than two years), checked before the database is asked; 404 for
+    an unknown tank. A tank that has measured nothing in the period answers
+    200 with no points: an empty chart is a real answer, not an error.
+    """
+    try:
+        history.check_period(start, end)
+    except history.InvalidPeriod as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            tank = fetch_tank(cur, tank_id)
+            return history.read(cur, tank, start, end, now=datetime.now(timezone.utc))

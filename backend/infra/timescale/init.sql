@@ -162,3 +162,128 @@ CREATE TABLE telemetry (
 SELECT create_hypertable('telemetry', by_range('time'));
 
 CREATE INDEX ON telemetry (tank_id, time DESC);
+
+-- Raw readings older than a week are converted to the columnstore
+-- (TimescaleDB's compressed format): the history is only ever read whole
+-- per tank and in time order, so it is segmented by tank and ordered by
+-- time, and shrinks to a fraction of its row size.
+ALTER TABLE telemetry SET (
+    timescaledb.enable_columnstore = true,
+    timescaledb.segmentby = 'tank_id',
+    timescaledb.orderby = 'time DESC'
+);
+
+CALL add_columnstore_policy('telemetry', after => INTERVAL '7 days');
+
+-- The history behind the app's charts, downsampled: per tank, one row a
+-- minute (telemetry_1m) and one an hour (telemetry_1h, built on the
+-- minutes). The API reads whichever is fine enough for the period asked
+-- for and coarse enough to stay a few hundred points - see api/history.py,
+-- which also has to know the retention periods below.
+--
+-- What is stored, and why:
+--
+--  * The net distance, distance_mm - sensor_offset_mm, not a level. A level
+--    needs the tank's height and shape, and those can be corrected later;
+--    turning the distance into percent and litres at read time, with the
+--    tank as it is now, means such a correction fixes the whole history.
+--    That is what GET /tanks/{id}/level does with the newest reading too.
+--    The offset, unlike the tank, is subtracted here: it belongs to the
+--    sensor that took each reading (see telemetry above).
+--
+--  * Sums and counts, not averages. A coarser period - five minutes out of
+--    the minutes, a day out of the hours - is then an exact weighted average
+--    (sum of sums / sum of counts) rather than an average of averages that
+--    gives an hour with a gap the same weight as a full one.
+--
+--  * The extremes of each period, for the min-max band around the line.
+--    Note the inversion: the largest distance is the LOWEST water.
+--
+--  * distance_n and env_n count the readings that had a distance and an
+--    environment, so a period where the BME280 was silent reads as "no
+--    environment" instead of as zero degrees.
+--
+-- Sums of the REAL environment columns are taken as double precision: an
+-- hour of pressure readings sums to millions, beyond what a REAL holds to
+-- the decimal.
+--
+-- materialized_only = false: a query also sees the newest minutes, which no
+-- refresh has stored yet, so the chart reaches up to the latest reading.
+--
+-- A deleted tank's raw history goes with it (ON DELETE CASCADE), but its
+-- rows in these views stay behind - continuous aggregates take no foreign
+-- keys. They are never shown: the API reads history only for a tank that
+-- exists, and tank ids are never reused.
+CREATE MATERIALIZED VIEW telemetry_1m
+WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
+SELECT
+    tank_id,
+    time_bucket(INTERVAL '1 minute', time)   AS bucket,
+    count(distance_mm)                       AS distance_n,
+    sum(distance_mm - sensor_offset_mm)      AS net_distance_sum_mm,
+    min(distance_mm - sensor_offset_mm)      AS net_distance_min_mm,
+    max(distance_mm - sensor_offset_mm)      AS net_distance_max_mm,
+    count(temperature_c)                     AS env_n,
+    sum(temperature_c::double precision)     AS temperature_sum_c,
+    min(temperature_c)                       AS temperature_min_c,
+    max(temperature_c)                       AS temperature_max_c,
+    sum(humidity_pct::double precision)      AS humidity_sum_pct,
+    min(humidity_pct)                        AS humidity_min_pct,
+    max(humidity_pct)                        AS humidity_max_pct,
+    sum(pressure_hpa::double precision)      AS pressure_sum_hpa,
+    min(pressure_hpa)                        AS pressure_min_hpa,
+    max(pressure_hpa)                        AS pressure_max_hpa
+FROM telemetry
+GROUP BY tank_id, bucket
+WITH NO DATA;
+
+-- Built on the minutes, not on telemetry: an hour is then sixty rows to
+-- add up instead of thousands of readings, and it keeps working once the
+-- raw readings are gone. GROUP BY names the expression because "bucket"
+-- alone would mean the minute column of telemetry_1m.
+CREATE MATERIALIZED VIEW telemetry_1h
+WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
+SELECT
+    tank_id,
+    time_bucket(INTERVAL '1 hour', bucket)   AS bucket,
+    sum(distance_n)::bigint                  AS distance_n,
+    sum(net_distance_sum_mm)::bigint         AS net_distance_sum_mm,
+    min(net_distance_min_mm)                 AS net_distance_min_mm,
+    max(net_distance_max_mm)                 AS net_distance_max_mm,
+    sum(env_n)::bigint                       AS env_n,
+    sum(temperature_sum_c)                   AS temperature_sum_c,
+    min(temperature_min_c)                   AS temperature_min_c,
+    max(temperature_max_c)                   AS temperature_max_c,
+    sum(humidity_sum_pct)                    AS humidity_sum_pct,
+    min(humidity_min_pct)                    AS humidity_min_pct,
+    max(humidity_max_pct)                    AS humidity_max_pct,
+    sum(pressure_sum_hpa)                    AS pressure_sum_hpa,
+    min(pressure_min_hpa)                    AS pressure_min_hpa,
+    max(pressure_max_hpa)                    AS pressure_max_hpa
+FROM telemetry_1m
+GROUP BY tank_id, time_bucket(INTERVAL '1 hour', bucket)
+WITH NO DATA;
+
+-- Each view is refreshed a little behind real time: the minutes every
+-- minute, the hours every half hour. Older periods are never refreshed by
+-- these policies - readings arrive as they are taken, never late - so
+-- history put in afterwards (infra/dev/seed_history.sql) has to refresh the
+-- views itself.
+SELECT add_continuous_aggregate_policy('telemetry_1m',
+    start_offset      => INTERVAL '2 hours',
+    end_offset        => INTERVAL '1 minute',
+    schedule_interval => INTERVAL '1 minute');
+
+SELECT add_continuous_aggregate_policy('telemetry_1h',
+    start_offset      => INTERVAL '6 hours',
+    end_offset        => INTERVAL '1 hour',
+    schedule_interval => INTERVAL '30 minutes');
+
+-- How long each resolution is kept: every reading for 30 days, the minutes
+-- for a year, the hours for good. Dropping a raw chunk does not touch the
+-- views, which keep what they summarised. api/history.py holds the same
+-- numbers, to pick a resolution that still exists for an older period.
+-- Chunks are dropped whole, so data can outlive its period by up to a
+-- chunk; the API never relies on it being there.
+SELECT add_retention_policy('telemetry', drop_after => INTERVAL '30 days');
+SELECT add_retention_policy('telemetry_1m', drop_after => INTERVAL '1 year');

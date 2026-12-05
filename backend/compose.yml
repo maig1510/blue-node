@@ -1,7 +1,18 @@
 name: blue-node
 
+# Without an explicit OOM score, `podman exec` into these containers fails
+# with "crun: write to /proc/self/oom_score_adj: Permission denied".
+# docker-compose (the provider `podman compose` uses) sends the Docker API
+# default of 0; podman still runs the container at the desktop session's
+# floor (200), but exec then tries to set the 0, which an unprivileged
+# session may not go below. 200 is what the containers get anyway, so this
+# changes nothing but making exec work.
+x-oom-score: &oom-score
+  oom_score_adj: 200
+
 services:
   mosquitto:
+    <<: *oom-score
     image: eclipse-mosquitto:2
     container_name: mosquitto
     restart: unless-stopped
@@ -19,6 +30,7 @@ services:
       - mosquitto_log:/mosquitto/log
 
   timescaledb:
+    <<: *oom-score
     image: timescale/timescaledb:latest-pg17
     container_name: timescaledb
     restart: unless-stopped
@@ -40,6 +52,7 @@ services:
       - ./infra/timescale:/docker-entrypoint-initdb.d:ro,Z
 
   ingest:
+    <<: *oom-score
     build: ./ingest
     container_name: ingest
     restart: unless-stopped
@@ -60,6 +73,7 @@ services:
       - mosquitto
 
   api:
+    <<: *oom-score
     build: ./api
     container_name: api
     restart: unless-stopped
@@ -76,6 +90,9 @@ services:
       # leaves for nodes on registration and removal (see api/broker.py).
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
+      # Where the tanks are: the history's daily points run from local
+      # midnight to local midnight (see api/history.py).
+      HISTORY_TIMEZONE: Europe/Bratislava
 
     ports:
       - "8000:8000"
@@ -85,6 +102,7 @@ services:
       - mosquitto
 
   pgadmin:
+    <<: *oom-score
     image: dpage/pgadmin4
     container_name: pgadmin
     restart: unless-stopped
