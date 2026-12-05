@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -241,3 +242,15 @@ class TankHistory(BaseModel):
     bucket_s: int
     capacity_l: float
     points: list[HistoryPoint]
+
+
+class Health(BaseModel):
+    """What GET /healthz answers: the server is up, and which one it is.
+
+    api is the compatibility level the app checks before anything else, see
+    routers/health.py; version is the release, for people and bug reports.
+    """
+
+    status: Literal["ok"] = "ok"
+    version: str
+    api: int

@@ -29,14 +29,18 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 import broker
-from routers import devices, tanks
+from config import settings
+from routers import devices, health, tanks
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("api")
 
-app = FastAPI(title="blue-node api")
+app = FastAPI(title="blue-node api", version=settings.blue_node_version)
+app.include_router(health.router)
 app.include_router(devices.router)
 app.include_router(tanks.router)
+
+log.info("blue-node api %s, API level %d", settings.blue_node_version, health.API_LEVEL)
 
 
 @app.exception_handler(psycopg.OperationalError)

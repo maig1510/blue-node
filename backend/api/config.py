@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # to local midnight (see history.py).
     history_timezone: str = "Europe/Bratislava"
 
+    # The release this image was built from, set at build time (Dockerfile,
+    # ARG BLUE_NODE_VERSION); "dev" for a local build. Shown by GET /healthz.
+    blue_node_version: str = "dev"
+
     @field_validator("history_timezone")
     @classmethod
     def known_timezone(cls, value: str) -> str:
