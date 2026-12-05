@@ -1,10 +1,10 @@
 """The api's settings, read from the environment once, when it starts.
 
 Everything that differs from one installation to another comes from here, and
-nothing that guards access has a built-in default: the database address
-carries a password, so PG_DSN has to be set, and without it the api refuses
-to start rather than try a well-known one. What does have a default fits the
-compose stack: service names and standard ports.
+nothing that guards access has a built-in default: PG_DSN has to be set, and
+without it the api refuses to start rather than try a well-known address and
+password. What does have a default fits the compose stack (service names and
+standard ports) or assumes nothing about where it runs (UTC).
 
 pydantic-settings matches each field to the environment variable of the same
 name, ignoring case (pg_dsn <- PG_DSN), and checks its type and validators.
@@ -20,7 +20,9 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    # postgresql://user:password@host:port/database
+    # postgresql://user@host:port/database. libpq takes the password from its
+    # own PGPASSWORD, which is how compose passes it; one written into the
+    # address instead (user:password@) has to be URL-encoded.
     pg_dsn: str
 
     # The broker as the api itself reaches it, for the retained config it
@@ -34,8 +36,9 @@ class Settings(BaseSettings):
     mqtt_public_uri: str | None = None
 
     # Where the tanks are: the history's daily points run from local midnight
-    # to local midnight (see history.py).
-    history_timezone: str = "Europe/Bratislava"
+    # to local midnight (see history.py). compose requires it in .env, since
+    # a wrong zone does not fail but quietly shifts every day.
+    history_timezone: str = "UTC"
 
     # The release this image was built from, set at build time (Dockerfile,
     # ARG BLUE_NODE_VERSION); "dev" for a local build. Shown by GET /healthz.

@@ -1,9 +1,8 @@
 """Ingest's settings, read from the environment once, when it starts.
 
 The same arrangement as the api's config.py: nothing that guards access has a
-built-in default - the database address carries a password, so PG_DSN has to
-be set and ingest refuses to start without it - and what does have a default
-fits the compose stack.
+built-in default - PG_DSN has to be set and ingest refuses to start without
+it - and what does have a default fits the compose stack.
 
 pydantic-settings matches each field to the environment variable of the same
 name, ignoring case (pg_dsn <- PG_DSN), and checks its type and limits, so a
@@ -18,7 +17,8 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    # postgresql://user:password@host:port/database
+    # postgresql://user@host:port/database, the password in libpq's own
+    # PGPASSWORD - see the api's config.py.
     pg_dsn: str
 
     mqtt_host: str = "mosquitto"

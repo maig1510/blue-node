@@ -10,6 +10,16 @@ name: blue-node
 x-oom-score: &oom-score
   oom_score_adj: 200
 
+# Values marked ${NAME:?...} come from .env next to this file (see
+# .env.example); compose refuses to start while one of them is empty.
+
+# How api and ingest reach the database. The password travels separately, in
+# libpq's own PGPASSWORD, so it can hold any character without having to be
+# URL-encoded into the address.
+x-database-client: &database-client
+  PG_DSN: postgresql://blue@timescaledb:5432/bluenode
+  PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env, see .env.example}
+
 services:
   mosquitto:
     <<: *oom-score
@@ -41,7 +51,8 @@ services:
     environment:
       POSTGRES_DB: bluenode
       POSTGRES_USER: blue
-      POSTGRES_PASSWORD: blue
+      # Taken only when the volume is created; see .env.example.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env, see .env.example}
 
     ports:
       - "5432:5432"
@@ -61,10 +72,10 @@ services:
       - bluenet
 
     environment:
+      <<: *database-client
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
       DEVICE_UPDATE_INTERVAL_S: "5"
-      PG_DSN: postgresql://blue:blue@timescaledb:5432/bluenode
 
     depends_on:
       - timescaledb
@@ -80,17 +91,17 @@ services:
       - bluenet
 
     environment:
-      PG_DSN: postgresql://blue:blue@timescaledb:5432/bluenode
+      <<: *database-client
       # Handed to nodes during onboarding, so it must be the broker as seen
       # from the WiFi (this host's LAN address), not the compose service name.
-      MQTT_PUBLIC_URI: mqtt://192.168.100.129:1883
+      MQTT_PUBLIC_URI: ${MQTT_PUBLIC_URI:?set it in .env, see .env.example}
       # The broker as the api itself reaches it, for the retained config it
       # leaves for nodes on registration and removal (see api/broker.py).
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
       # Where the tanks are: the history's daily points run from local
       # midnight to local midnight (see api/history.py).
-      HISTORY_TIMEZONE: Europe/Bratislava
+      HISTORY_TIMEZONE: ${HISTORY_TIMEZONE:?set it in .env, see .env.example}
 
     ports:
       - "8000:8000"

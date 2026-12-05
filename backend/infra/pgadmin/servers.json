@@ -8,7 +8,7 @@
       "MaintenanceDB": "bluenode",
       "Username": "blue",
       "SSLMode": "prefer",
-      "Comment": "Local test stack. Password: blue"
+      "Comment": "Local test stack. Password: POSTGRES_PASSWORD in backend/.env"
     }
   }
 }

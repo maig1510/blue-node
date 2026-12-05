@@ -15,7 +15,7 @@ env/
 dist/
 build/
 
-# Secrets - compose.yml and ingest/main.py read these
+# Secrets - compose.yml reads .env, .env.example shows what goes in it
 .env
 *.env
 !.env.example
