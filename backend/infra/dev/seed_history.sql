@@ -2,8 +2,10 @@
 -- app's charts have something to show without a node running for weeks.
 -- The tank has to exist already, of any shape and size; it needs no sensor.
 --
---   podman exec -i timescaledb psql -U blue -d bluenode -v tank_id=1 \
+--   podman compose exec -T timescaledb psql -U blue -d bluenode -v tank_id=1 \
 --       < infra/dev/seed_history.sql
+--
+-- run from backend/ (docker compose takes the same arguments).
 --
 -- Deliberately NOT under infra/timescale/: that folder is the database's
 -- docker-entrypoint-initdb.d, and every .sql file in it runs when the

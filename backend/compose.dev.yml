@@ -1,0 +1,59 @@
+# Development, on top of compose.yml: the api and ingest built from this
+# checkout instead of released images, the database reachable from this
+# machine, and pgAdmin. In .env:
+#
+#   COMPOSE_FILE=compose.yml:compose.dev.yml
+#
+# Nothing added here listens beyond localhost.
+
+services:
+  # Local builds get a name of their own, so one is never mistaken for a
+  # release, and pull_policy: build means compose never looks for them in a
+  # registry: every `up` builds from the checkout (a few seconds with the
+  # layer cache), so a container never runs older code than the files show.
+  ingest:
+    image: blue-node-ingest:dev
+    build: ./ingest
+    pull_policy: build
+
+  api:
+    image: blue-node-api:dev
+    build: ./api
+    pull_policy: build
+
+  # For psql, pgAdmin or an IDE on this machine.
+  timescaledb:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  # http://localhost:5050, with the database already listed (servers.json);
+  # it asks for POSTGRES_PASSWORD from .env the first time.
+  pgadmin:
+    image: docker.io/dpage/pgadmin4:9.19
+    # See x-oom-score in compose.yml; anchors do not reach across files.
+    oom_score_adj: 200
+    restart: unless-stopped
+
+    networks:
+      - bluenet
+
+    environment:
+      # Desktop mode: no sign-in at all, which is why it listens on localhost
+      # only. The image still insists on a default account.
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+
+    ports:
+      - "127.0.0.1:5050:80"
+
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./infra/pgadmin/servers.json:/pgadmin4/servers.json:ro,Z
+
+    depends_on:
+      - timescaledb
+
+volumes:
+  pgadmin_data:
