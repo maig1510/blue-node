@@ -3,10 +3,13 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import '../../config/api_config.dart';
+import '../../domain/models/history_metric.dart';
+import '../../domain/models/history_range.dart';
 import '../services/settings_service.dart';
 
-/// The user's settings, for the whole app: the language MaterialApp shows and
-/// the server ApiClient talks to.
+/// The user's settings, for the whole app: the language MaterialApp shows,
+/// the server ApiClient talks to, and how the history charts were last set
+/// up - which metrics, the level in percent or litres, which period.
 ///
 /// Changes apply at once - listeners rebuild before the value is written to
 /// the phone - and stay across restarts. What a change implies beyond that
@@ -18,7 +21,25 @@ class SettingsStore extends ChangeNotifier {
     _storedLocale = _supported(_service.localeTag);
     _locale = _storedLocale;
     _apiBaseOverride = _service.apiBaseUrl;
+    _historyMetrics = _knownNames(
+      _service.historyMetrics,
+      HistoryMetric.values,
+    );
+    if (_historyMetrics.isEmpty) _historyMetrics = defaultHistoryMetrics;
+    _historyLevelUnit =
+        _byName(_service.historyLevelUnit, LevelUnit.values) ??
+        LevelUnit.percent;
+    _historyPreset =
+        _byName(_service.historyPreset, HistoryPreset.values) ??
+        HistoryPreset.day;
   }
+
+  /// The metrics a history screen shows until the user picks others: the
+  /// water and the temperature, the two a tank owner watches most.
+  static const defaultHistoryMetrics = {
+    HistoryMetric.level,
+    HistoryMetric.temperature,
+  };
 
   final SettingsService _service;
   final List<Locale> _supportedLocales;
@@ -29,6 +50,10 @@ class SettingsStore extends ChangeNotifier {
   Locale? _storedLocale;
 
   String? _apiBaseOverride;
+
+  late Set<HistoryMetric> _historyMetrics;
+  late LevelUnit _historyLevelUnit;
+  late HistoryPreset _historyPreset;
 
   /// The languages the user can pick from, in the order the app lists them.
   List<Locale> get supportedLocales => _supportedLocales;
@@ -42,6 +67,45 @@ class SettingsStore extends ChangeNotifier {
 
   /// True when no address was typed in and the built-in one is used.
   bool get usesDefaultApiBase => _apiBaseOverride == null;
+
+  /// The metrics the history screen shows; never empty.
+  Set<HistoryMetric> get historyMetrics => Set.unmodifiable(_historyMetrics);
+
+  /// The level chart in percent or in litres.
+  LevelUnit get historyLevelUnit => _historyLevelUnit;
+
+  /// The preset period the history screen opens with.
+  HistoryPreset get historyPreset => _historyPreset;
+
+  /// Show [metrics] in the history from now on. A chart screen without any
+  /// chart has nothing to show, so an empty set is refused.
+  Future<void> setHistoryMetrics(Set<HistoryMetric> metrics) async {
+    if (metrics.isEmpty) {
+      throw ArgumentError.value(metrics, 'metrics', 'must not be empty');
+    }
+    if (setEquals(metrics, _historyMetrics)) return;
+    _historyMetrics = Set.of(metrics);
+    notifyListeners();
+    // Stored in the enum's order, so the same choice is always the same list.
+    await _service.setHistoryMetrics([
+      for (final metric in HistoryMetric.values)
+        if (metrics.contains(metric)) metric.name,
+    ]);
+  }
+
+  Future<void> setHistoryLevelUnit(LevelUnit unit) async {
+    if (unit == _historyLevelUnit) return;
+    _historyLevelUnit = unit;
+    notifyListeners();
+    await _service.setHistoryLevelUnit(unit.name);
+  }
+
+  Future<void> setHistoryPreset(HistoryPreset preset) async {
+    if (preset == _historyPreset) return;
+    _historyPreset = preset;
+    notifyListeners();
+    await _service.setHistoryPreset(preset.name);
+  }
 
   /// Show the app in [locale] without keeping it: the language dialog tries
   /// each choice out as it is tapped. [setLocale] keeps it,
@@ -89,4 +153,15 @@ class SettingsStore extends ChangeNotifier {
     }
     return null;
   }
+
+  /// The stored [name] as one of [values], or null when it is missing or
+  /// names a value this version no longer has.
+  static T? _byName<T extends Enum>(String? name, List<T> values) =>
+      name == null ? null : values.asNameMap()[name];
+
+  /// The stored [names] that are still known, in a set.
+  static Set<T> _knownNames<T extends Enum>(
+    List<String>? names,
+    List<T> values,
+  ) => {for (final name in names ?? const <String>[]) ?_byName(name, values)};
 }

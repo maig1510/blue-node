@@ -45,4 +45,38 @@ extension TimeFormatting on AppLocalizations {
     if (time == null) return '—';
     return DateFormat.MMMd(localeName).add_Hm().format(time.toLocal());
   }
+
+  /// A span of whole days: "6. 12. – 10. 12. 2026" in Slovak, "Dec 6 –
+  /// Dec 10, 2026" in English. The year is said once when both days share it,
+  /// and a single day is just that day.
+  String formatDayRange(DateTime firstDay, DateTime lastDay) {
+    final first = firstDay.toLocal();
+    final last = lastDay.toLocal();
+    final full = DateFormat.yMMMd(localeName);
+    if (_sameDay(first, last)) return full.format(first);
+
+    final start = first.year == last.year
+        ? DateFormat.MMMd(localeName).format(first)
+        : full.format(first);
+    return '$start – ${full.format(last)}';
+  }
+
+  /// How long one point of a history chart stands for: "30 s", "15 min",
+  /// "2 h", "1 deň". The short units are the same in every language, like
+  /// the ones in formatters.dart; a day is a word.
+  String formatBucket(Duration bucket) {
+    if (bucket.inDays >= 1) return historyBucketDays(bucket.inDays);
+    if (bucket.inHours >= 1) return '${bucket.inHours} h';
+    if (bucket.inMinutes >= 1) return '${bucket.inMinutes} min';
+    return '${bucket.inSeconds} s';
+  }
+
+  /// When a point of a history chart was measured: its day for a daily
+  /// point ("6. 12. 2026"), its day and time otherwise ("6. 12. 14:05").
+  String formatPointTime(DateTime time, Duration bucket) {
+    final local = time.toLocal();
+    return bucket.inDays >= 1
+        ? DateFormat.yMMMd(localeName).format(local)
+        : DateFormat.MMMd(localeName).add_Hm().format(local);
+  }
 }

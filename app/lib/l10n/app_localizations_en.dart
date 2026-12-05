@@ -656,4 +656,112 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsServerChanged => 'Server changed';
+
+  @override
+  String get historyTitle => 'History';
+
+  @override
+  String historyScreenTitle(String tank) {
+    return 'History · $tank';
+  }
+
+  @override
+  String get historyEntryHint =>
+      'Level, temperature, humidity and pressure over time';
+
+  @override
+  String get historyEntryLast24h => 'Level, last 24 hours';
+
+  @override
+  String get historyPresetDay => '24 h';
+
+  @override
+  String get historyPresetWeek => '7 d';
+
+  @override
+  String get historyPresetMonth => '30 d';
+
+  @override
+  String get historyPresetYear => '1 year';
+
+  @override
+  String get historyPeriodDay => 'Last 24 hours';
+
+  @override
+  String get historyPeriodWeek => 'Last 7 days';
+
+  @override
+  String get historyPeriodMonth => 'Last 30 days';
+
+  @override
+  String get historyPeriodYear => 'Last year';
+
+  @override
+  String get historyCustom => 'Custom…';
+
+  @override
+  String get historyPickDays => 'Pick the days';
+
+  @override
+  String get historyPrevious => 'Previous period';
+
+  @override
+  String get historyNext => 'Next period';
+
+  @override
+  String get historyClearCustom => 'Back to the last days';
+
+  @override
+  String get historyMetricLevel => 'Level';
+
+  @override
+  String get historyMetricTemperature => 'Temperature';
+
+  @override
+  String get historyMetricHumidity => 'Humidity';
+
+  @override
+  String get historyMetricPressure => 'Pressure';
+
+  @override
+  String get historyUnitPercent => '%';
+
+  @override
+  String get historyUnitLitres => 'l';
+
+  @override
+  String get historyUnitPercentLabel => 'Level in percent';
+
+  @override
+  String get historyUnitLitresLabel => 'Level in litres';
+
+  @override
+  String get historyEmpty => 'No measurements in this period';
+
+  @override
+  String get historyMetricEmpty => 'No values in this period';
+
+  @override
+  String historyMinMax(String min, String max) {
+    return 'min $min · max $max';
+  }
+
+  @override
+  String historyBucket(String interval) {
+    return 'One point per $interval';
+  }
+
+  @override
+  String historyBucketDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyTouchHint => 'Touch a chart to read the values';
 }

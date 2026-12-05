@@ -654,4 +654,112 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settingsServerChanged => 'Server zmenený';
+
+  @override
+  String get historyTitle => 'História';
+
+  @override
+  String historyScreenTitle(String tank) {
+    return 'História · $tank';
+  }
+
+  @override
+  String get historyEntryHint => 'Hladina, teplota, vlhkosť a tlak v čase';
+
+  @override
+  String get historyEntryLast24h => 'Hladina za posledných 24 hodín';
+
+  @override
+  String get historyPresetDay => '24 h';
+
+  @override
+  String get historyPresetWeek => '7 d';
+
+  @override
+  String get historyPresetMonth => '30 d';
+
+  @override
+  String get historyPresetYear => '1 rok';
+
+  @override
+  String get historyPeriodDay => 'Posledných 24 hodín';
+
+  @override
+  String get historyPeriodWeek => 'Posledných 7 dní';
+
+  @override
+  String get historyPeriodMonth => 'Posledných 30 dní';
+
+  @override
+  String get historyPeriodYear => 'Posledný rok';
+
+  @override
+  String get historyCustom => 'Vlastné…';
+
+  @override
+  String get historyPickDays => 'Vyber dni';
+
+  @override
+  String get historyPrevious => 'Predchádzajúce obdobie';
+
+  @override
+  String get historyNext => 'Nasledujúce obdobie';
+
+  @override
+  String get historyClearCustom => 'Späť na posledné dni';
+
+  @override
+  String get historyMetricLevel => 'Hladina';
+
+  @override
+  String get historyMetricTemperature => 'Teplota';
+
+  @override
+  String get historyMetricHumidity => 'Vlhkosť';
+
+  @override
+  String get historyMetricPressure => 'Tlak';
+
+  @override
+  String get historyUnitPercent => '%';
+
+  @override
+  String get historyUnitLitres => 'l';
+
+  @override
+  String get historyUnitPercentLabel => 'Hladina v percentách';
+
+  @override
+  String get historyUnitLitresLabel => 'Hladina v litroch';
+
+  @override
+  String get historyEmpty => 'V tomto období nie sú žiadne merania';
+
+  @override
+  String get historyMetricEmpty => 'V tomto období bez hodnôt';
+
+  @override
+  String historyMinMax(String min, String max) {
+    return 'min $min · max $max';
+  }
+
+  @override
+  String historyBucket(String interval) {
+    return 'Jeden bod za $interval';
+  }
+
+  @override
+  String historyBucketDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days dní',
+      few: '$days dni',
+      one: '1 deň',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyTouchHint => 'Dotkni sa grafu a uvidíš hodnoty';
 }

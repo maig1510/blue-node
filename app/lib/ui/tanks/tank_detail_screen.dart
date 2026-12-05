@@ -21,6 +21,7 @@ import '../core/widgets/messages.dart';
 import '../core/widgets/pastel_card.dart';
 import '../devices/device_detail_screen.dart';
 import '../devices/widgets/device_chips.dart';
+import '../history/widgets/history_entry_card.dart';
 import 'tank_form_screen.dart';
 import 'tank_shape_text.dart';
 import 'widgets/water_card.dart';
@@ -154,6 +155,10 @@ class _TankDetailScreenState extends State<TankDetailScreen>
                 const SizedBox(height: 12),
                 WeatherCard(environment: level.environment),
               ],
+              // Also without a level now: a tank whose sensor was removed
+              // still has its history.
+              const SizedBox(height: 12),
+              HistoryEntryCard(tankId: tank.id),
               const SizedBox(height: 12),
               PastelCard(
                 tone: colors.yellow,

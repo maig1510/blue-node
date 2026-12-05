@@ -1213,6 +1213,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Server changed'**
   String get settingsServerChanged;
+
+  /// Title of the history card on the tank screen.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get historyTitle;
+
+  /// App bar of the history screen, with the tank's name.
+  ///
+  /// In en, this message translates to:
+  /// **'History · {tank}'**
+  String historyScreenTitle(String tank);
+
+  /// Under the history card's title when there is no chart to show in it.
+  ///
+  /// In en, this message translates to:
+  /// **'Level, temperature, humidity and pressure over time'**
+  String get historyEntryHint;
+
+  /// Caption of the small level chart on the tank screen's history card.
+  ///
+  /// In en, this message translates to:
+  /// **'Level, last 24 hours'**
+  String get historyEntryLast24h;
+
+  /// Chip choosing the last 24 hours; keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'24 h'**
+  String get historyPresetDay;
+
+  /// Chip choosing the last 7 days; keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'7 d'**
+  String get historyPresetWeek;
+
+  /// Chip choosing the last 30 days; keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'30 d'**
+  String get historyPresetMonth;
+
+  /// Chip choosing the last 365 days; keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'1 year'**
+  String get historyPresetYear;
+
+  /// No description provided for @historyPeriodDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 24 hours'**
+  String get historyPeriodDay;
+
+  /// No description provided for @historyPeriodWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get historyPeriodWeek;
+
+  /// No description provided for @historyPeriodMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 30 days'**
+  String get historyPeriodMonth;
+
+  /// The period shown, spelled out, when one of the preset chips is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last year'**
+  String get historyPeriodYear;
+
+  /// Chip that opens a calendar to pick the days to show.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom…'**
+  String get historyCustom;
+
+  /// Heading of the calendar that picks a custom period.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the days'**
+  String get historyPickDays;
+
+  /// No description provided for @historyPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous period'**
+  String get historyPrevious;
+
+  /// No description provided for @historyNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next period'**
+  String get historyNext;
+
+  /// Tooltip of the cross that drops a custom period and goes back to the preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the last days'**
+  String get historyClearCustom;
+
+  /// No description provided for @historyMetricLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Level'**
+  String get historyMetricLevel;
+
+  /// No description provided for @historyMetricTemperature.
+  ///
+  /// In en, this message translates to:
+  /// **'Temperature'**
+  String get historyMetricTemperature;
+
+  /// No description provided for @historyMetricHumidity.
+  ///
+  /// In en, this message translates to:
+  /// **'Humidity'**
+  String get historyMetricHumidity;
+
+  /// Names of the four charts and of the chips that switch them on and off.
+  ///
+  /// In en, this message translates to:
+  /// **'Pressure'**
+  String get historyMetricPressure;
+
+  /// No description provided for @historyUnitPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'%'**
+  String get historyUnitPercent;
+
+  /// The two units the level chart switches between, as symbols.
+  ///
+  /// In en, this message translates to:
+  /// **'l'**
+  String get historyUnitLitres;
+
+  /// No description provided for @historyUnitPercentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Level in percent'**
+  String get historyUnitPercentLabel;
+
+  /// Tooltips of the unit switch, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Level in litres'**
+  String get historyUnitLitresLabel;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No measurements in this period'**
+  String get historyEmpty;
+
+  /// In one chart when the period has readings, but none of this metric (the environment sensor was silent).
+  ///
+  /// In en, this message translates to:
+  /// **'No values in this period'**
+  String get historyMetricEmpty;
+
+  /// Lowest and highest value of a chart over the period, values with their units.
+  ///
+  /// In en, this message translates to:
+  /// **'min {min} · max {max}'**
+  String historyMinMax(String min, String max);
+
+  /// Under the charts: how long a stretch of time each point of the line stands for.
+  ///
+  /// In en, this message translates to:
+  /// **'One point per {interval}'**
+  String historyBucket(String interval);
+
+  /// No description provided for @historyBucketDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{1 day} other{{days} days}}'**
+  String historyBucketDays(int days);
+
+  /// No description provided for @historyTouchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch a chart to read the values'**
+  String get historyTouchHint;
 }
 
 class _AppLocalizationsDelegate

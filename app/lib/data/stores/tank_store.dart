@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/tank.dart';
+import '../../domain/models/tank_history.dart';
 import '../../domain/models/tank_level.dart';
 import '../services/api_client.dart';
 import '../services/api_exception.dart';
@@ -87,6 +88,17 @@ class TankStore extends ListStore<Tank> {
       return null;
     }
   }
+
+  /// The tank's history over [from] to [to], for the history screen. Throws
+  /// [ApiException].
+  ///
+  /// Handed through, not kept: unlike the levels, a history belongs to the
+  /// one screen that asked for it and the period it shows.
+  Future<TankHistory> fetchHistory(
+    int tankId, {
+    required DateTime from,
+    required DateTime to,
+  }) => _api.tankHistory(tankId, from: from, to: to);
 
   /// Create a tank and return it. Throws ApiException, which the form shows.
   Future<Tank> create(Tank tank) async {

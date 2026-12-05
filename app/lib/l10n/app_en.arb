@@ -453,5 +453,120 @@
   "settingsServerInvalid": "Enter an address like http://192.168.1.10:8000",
   "settingsServerUseDefault": "Default",
   "settingsServerSaveAnyway": "Save anyway",
-  "settingsServerChanged": "Server changed"
+  "settingsServerChanged": "Server changed",
+
+  "historyTitle": "History",
+  "@historyTitle": {
+    "description": "Title of the history card on the tank screen."
+  },
+  "historyScreenTitle": "History · {tank}",
+  "@historyScreenTitle": {
+    "description": "App bar of the history screen, with the tank's name.",
+    "placeholders": {
+      "tank": {
+        "type": "String",
+        "example": "Well"
+      }
+    }
+  },
+  "historyEntryHint": "Level, temperature, humidity and pressure over time",
+  "@historyEntryHint": {
+    "description": "Under the history card's title when there is no chart to show in it."
+  },
+  "historyEntryLast24h": "Level, last 24 hours",
+  "@historyEntryLast24h": {
+    "description": "Caption of the small level chart on the tank screen's history card."
+  },
+  "historyPresetDay": "24 h",
+  "@historyPresetDay": {
+    "description": "Chip choosing the last 24 hours; keep it short."
+  },
+  "historyPresetWeek": "7 d",
+  "@historyPresetWeek": {
+    "description": "Chip choosing the last 7 days; keep it short."
+  },
+  "historyPresetMonth": "30 d",
+  "@historyPresetMonth": {
+    "description": "Chip choosing the last 30 days; keep it short."
+  },
+  "historyPresetYear": "1 year",
+  "@historyPresetYear": {
+    "description": "Chip choosing the last 365 days; keep it short."
+  },
+  "historyPeriodDay": "Last 24 hours",
+  "historyPeriodWeek": "Last 7 days",
+  "historyPeriodMonth": "Last 30 days",
+  "historyPeriodYear": "Last year",
+  "@historyPeriodYear": {
+    "description": "The period shown, spelled out, when one of the preset chips is chosen."
+  },
+  "historyCustom": "Custom…",
+  "@historyCustom": {
+    "description": "Chip that opens a calendar to pick the days to show."
+  },
+  "historyPickDays": "Pick the days",
+  "@historyPickDays": {
+    "description": "Heading of the calendar that picks a custom period."
+  },
+  "historyPrevious": "Previous period",
+  "historyNext": "Next period",
+  "historyClearCustom": "Back to the last days",
+  "@historyClearCustom": {
+    "description": "Tooltip of the cross that drops a custom period and goes back to the preset."
+  },
+  "historyMetricLevel": "Level",
+  "historyMetricTemperature": "Temperature",
+  "historyMetricHumidity": "Humidity",
+  "historyMetricPressure": "Pressure",
+  "@historyMetricPressure": {
+    "description": "Names of the four charts and of the chips that switch them on and off."
+  },
+  "historyUnitPercent": "%",
+  "historyUnitLitres": "l",
+  "@historyUnitLitres": {
+    "description": "The two units the level chart switches between, as symbols."
+  },
+  "historyUnitPercentLabel": "Level in percent",
+  "historyUnitLitresLabel": "Level in litres",
+  "@historyUnitLitresLabel": {
+    "description": "Tooltips of the unit switch, for screen readers."
+  },
+  "historyEmpty": "No measurements in this period",
+  "historyMetricEmpty": "No values in this period",
+  "@historyMetricEmpty": {
+    "description": "In one chart when the period has readings, but none of this metric (the environment sensor was silent)."
+  },
+  "historyMinMax": "min {min} · max {max}",
+  "@historyMinMax": {
+    "description": "Lowest and highest value of a chart over the period, values with their units.",
+    "placeholders": {
+      "min": {
+        "type": "String",
+        "example": "18.2 %"
+      },
+      "max": {
+        "type": "String",
+        "example": "92.5 %"
+      }
+    }
+  },
+  "historyBucket": "One point per {interval}",
+  "@historyBucket": {
+    "description": "Under the charts: how long a stretch of time each point of the line stands for.",
+    "placeholders": {
+      "interval": {
+        "type": "String",
+        "example": "15 min"
+      }
+    }
+  },
+  "historyBucketDays": "{days, plural, =1{1 day} other{{days} days}}",
+  "@historyBucketDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "historyTouchHint": "Touch a chart to read the values"
 }

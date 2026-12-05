@@ -39,12 +39,21 @@
 /// their own containers**. They are kept for symmetry but must never carry
 /// meaning - use the container with its ink, as StatusChip does.
 ///
+/// Where a hue has to carry data - the line of a history chart, a selected
+/// chip - [Tone.markOn] and [Tone.selected] derive a colour from the tone that
+/// is measured against its surface when it is used: the accent, darkened
+/// towards the ink only as far as 3.5:1 needs (light yellow, green, ice and
+/// heat lines), and a container deepened towards the accent only as far as the
+/// ink keeps 4.5:1 on it.
+///
 /// Two more tones exist only for the temperature badge's frost and heat looks
 /// ([BlueNodeColors.ice], [BlueNodeColors.heat]). Their ink on their container
 /// is 7.8-8.2:1 in both modes. Their accents - sparkles, sun rays, glow - are
 /// pure decoration; the badge's shapes and its semantics label carry the
 /// meaning.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -79,6 +88,29 @@ class Tone {
   /// A lighter wash of [container] for sections that should sit behind the
   /// main card rather than compete with it. [onContainer] stays readable on it.
   Color soft(Color surface) => Color.lerp(surface, container, 0.6)!;
+
+  /// A mark in this hue that stands out on [surface]: the accent where it
+  /// reaches [minContrast] there, else the accent moved towards the ink just
+  /// far enough. For lines that carry data, which the light accents alone
+  /// are too faint for (see the library comment).
+  Color markOn(Color surface, {double minContrast = 3.5}) {
+    for (var t = 0.0; t < 1; t += 0.05) {
+      final mark = Color.lerp(accent, onContainer, t)!;
+      if (contrastRatio(mark, surface) >= minContrast) return mark;
+    }
+    return onContainer;
+  }
+
+  /// The container deepened towards the accent - up to 30 % of the way, and
+  /// only as far as [onContainer] keeps 4.5:1 on it: a selected chip, which
+  /// has to stand out from the plain ones around it in its own hue.
+  Color get selected {
+    for (var t = 0.3; t > 0; t -= 0.05) {
+      final fill = Color.lerp(container, accent, t)!;
+      if (contrastRatio(onContainer, fill) >= 4.5) return fill;
+    }
+    return container;
+  }
 
   static Tone lerp(Tone a, Tone b, double t) => Tone(
     accent: Color.lerp(a.accent, b.accent, t)!,
@@ -317,4 +349,11 @@ ThemeData get darkTheme => _theme(Brightness.dark, BlueNodeColors.dark);
 extension BlueNodeTheme on BuildContext {
   /// The tones and surfaces for the current brightness.
   BlueNodeColors get colors => Theme.of(this).extension<BlueNodeColors>()!;
+}
+
+/// The WCAG contrast ratio of two colours, 1 to 21.
+double contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
 }

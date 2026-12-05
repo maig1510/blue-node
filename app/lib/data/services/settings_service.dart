@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The user's settings on the phone: the language and the server address.
+/// The user's settings on the phone: the language, the server address and
+/// how the history charts were last set up.
 ///
 /// A typed wrapper over shared_preferences, so the keys and their meaning live
 /// in one place. Reads are synchronous - [create] loads everything up front,
@@ -12,12 +13,23 @@ class SettingsService {
 
   static const _localeKey = 'locale';
   static const _apiBaseUrlKey = 'api_base_url';
+  static const _historyMetricsKey = 'history_metrics';
+  static const _historyLevelUnitKey = 'history_level_unit';
+  static const _historyPresetKey = 'history_preset';
 
   /// Load the stored settings. Call once, before runApp.
   static Future<SettingsService> create() async => SettingsService._(
     await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {_localeKey, _apiBaseUrlKey},
+        // Only these keys are loaded and may be written: a new setting has to
+        // be added here, or reading it fails.
+        allowList: {
+          _localeKey,
+          _apiBaseUrlKey,
+          _historyMetricsKey,
+          _historyLevelUnitKey,
+          _historyPresetKey,
+        },
       ),
     ),
   );
@@ -34,6 +46,24 @@ class SettingsService {
   String? get apiBaseUrl => _prefs.getString(_apiBaseUrlKey);
 
   Future<void> setApiBaseUrl(String? url) => _put(_apiBaseUrlKey, url);
+
+  /// The metrics the history screen shows, by name; null when never chosen.
+  List<String>? get historyMetrics => _prefs.getStringList(_historyMetricsKey);
+
+  Future<void> setHistoryMetrics(List<String> names) =>
+      _prefs.setStringList(_historyMetricsKey, names);
+
+  /// The unit of the history's level chart, by name.
+  String? get historyLevelUnit => _prefs.getString(_historyLevelUnitKey);
+
+  Future<void> setHistoryLevelUnit(String unit) =>
+      _put(_historyLevelUnitKey, unit);
+
+  /// The preset period the history screen opens with, by name.
+  String? get historyPreset => _prefs.getString(_historyPresetKey);
+
+  Future<void> setHistoryPreset(String preset) =>
+      _put(_historyPresetKey, preset);
 
   /// Null removes the key: "not set" and "set to the default" are the same
   /// thing, and a removed key follows a changed default.

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../domain/models/device.dart';
 import '../../domain/models/reading.dart';
 import '../../domain/models/tank.dart';
+import '../../domain/models/tank_history.dart';
 import '../../domain/models/tank_level.dart';
 import 'api_exception.dart';
 
@@ -68,6 +69,24 @@ class ApiClient {
     (body) => TankLevel.fromJson(_map(body)),
   );
 
+  /// The tank's history over [from] to [to], summarised for a chart.
+  ///
+  /// Sent in UTC: the backend refuses times without a zone, and a "Z" needs
+  /// no escaping in a query string, unlike "+01:00".
+  Future<TankHistory> tankHistory(
+    int id, {
+    required DateTime from,
+    required DateTime to,
+  }) => _fetch(
+    'GET',
+    '/tanks/$id/history',
+    query: {
+      'from': from.toUtc().toIso8601String(),
+      'to': to.toUtc().toIso8601String(),
+    },
+    (body) => TankHistory.fromJson(_map(body)),
+  );
+
   // Devices
 
   Future<List<Device>> listDevices() =>
@@ -118,8 +137,9 @@ class ApiClient {
     String path,
     T Function(Object? body) parse, {
     Map<String, dynamic>? body,
+    Map<String, String>? query,
   }) async {
-    final decoded = await _send(method, path, body: body);
+    final decoded = await _send(method, path, body: body, query: query);
     return _parse(method, path, () => parse(decoded));
   }
 
@@ -158,20 +178,25 @@ class ApiClient {
     String method,
     String path, {
     Map<String, dynamic>? body,
-  }) async => (await _request(method, path, body: body)).$2;
+    Map<String, String>? query,
+  }) async => (await _request(method, path, body: body, query: query)).$2;
 
   /// Like [_send], for the callers that also need the success status code.
-  /// [base] overrides the configured server, for [checkServer].
+  /// [base] overrides the configured server, for [checkServer]. [query] is
+  /// encoded here, so its values may hold any character.
   Future<(int, Object?)> _request(
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? query,
     String? base,
   }) async {
     // Read once: the address must not change between the request and the
     // error that names it.
     final baseUrl = base ?? this.baseUrl;
-    final request = http.Request(method, Uri.parse('$baseUrl$path'));
+    var uri = Uri.parse('$baseUrl$path');
+    if (query != null) uri = uri.replace(queryParameters: query);
+    final request = http.Request(method, uri);
     if (body != null) {
       request.headers['content-type'] = 'application/json';
       request.body = jsonEncode(body);
