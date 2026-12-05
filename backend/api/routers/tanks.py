@@ -44,37 +44,34 @@ def fetch_tank(cur, tank_id: int) -> dict:
 
 
 @router.post("/tanks", response_model=Tank, status_code=201)
-def create_tank(tank: TankCreate):
+def create_tank(tank: TankCreate, conn: db.ConnDep):
     """Register a tank. TankCreate has already checked dimensions against shape."""
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                f"""INSERT INTO tanks (name, shape, height_cm, dimensions)
-                    VALUES (%s, %s, %s, %s) RETURNING {TANK_COLUMNS}""",
-                # Jsonb(): psycopg has no default dumper for a bare dict.
-                (tank.name, tank.shape, tank.height_cm, Jsonb(tank.dimensions)),
-            )
-            return cur.fetchone()
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""INSERT INTO tanks (name, shape, height_cm, dimensions)
+                VALUES (%s, %s, %s, %s) RETURNING {TANK_COLUMNS}""",
+            # Jsonb(): psycopg has no default dumper for a bare dict.
+            (tank.name, tank.shape, tank.height_cm, Jsonb(tank.dimensions)),
+        )
+        return cur.fetchone()
 
 
 @router.get("/tanks", response_model=list[Tank])
-def list_tanks():
+def list_tanks(conn: db.ConnDep):
     """Every tank, oldest first."""
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            cur.execute(f"SELECT {TANK_COLUMNS} FROM tanks ORDER BY id")
-            return cur.fetchall()
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {TANK_COLUMNS} FROM tanks ORDER BY id")
+        return cur.fetchall()
 
 
 @router.get("/tanks/{tank_id}", response_model=Tank)
-def get_tank(tank_id: int):
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            return fetch_tank(cur, tank_id)
+def get_tank(tank_id: int, conn: db.ConnDep):
+    with conn.cursor() as cur:
+        return fetch_tank(cur, tank_id)
 
 
 @router.patch("/tanks/{tank_id}", response_model=Tank)
-def update_tank(tank_id: int, update: TankUpdate):
+def update_tank(tank_id: int, update: TankUpdate, conn: db.ConnDep):
     """Change a tank, validating shape and dimensions as a pair.
 
     A request may carry shape alone, dimensions alone, or both, so the pair is
@@ -89,97 +86,94 @@ def update_tank(tank_id: int, update: TankUpdate):
     """
     fields = update.model_dump(exclude_none=True)
 
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            # 404 before the UPDATE so an unknown id is reported as such rather
-            # than silently affecting zero rows.
-            tank = fetch_tank(cur, tank_id)
-            if not fields:
-                return tank
+    with conn.cursor() as cur:
+        # 404 before the UPDATE so an unknown id is reported as such rather
+        # than silently affecting zero rows.
+        tank = fetch_tank(cur, tank_id)
+        if not fields:
+            return tank
 
-            shape = fields.get("shape", tank["shape"])
-            dimensions = fields.get("dimensions", tank["dimensions"])
-            try:
-                calculators.validate_dimensions(shape, dimensions)
-            except ValidationError as exc:
-                raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        shape = fields.get("shape", tank["shape"])
+        dimensions = fields.get("dimensions", tank["dimensions"])
+        try:
+            calculators.validate_dimensions(shape, dimensions)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=exc.errors()) from exc
 
-            if "dimensions" in fields:
-                fields["dimensions"] = Jsonb(fields["dimensions"])
+        if "dimensions" in fields:
+            fields["dimensions"] = Jsonb(fields["dimensions"])
 
-            # Keys come from TankUpdate's own field names, never from the
-            # request body, so interpolating them into the SQL is safe; the
-            # values stay parameterised.
-            assignments = ", ".join(f"{name} = %s" for name in fields)
-            cur.execute(
-                f"UPDATE tanks SET {assignments} WHERE id = %s RETURNING {TANK_COLUMNS}",
-                (*fields.values(), tank_id),
-            )
-            return cur.fetchone()
+        # Keys come from TankUpdate's own field names, never from the
+        # request body, so interpolating them into the SQL is safe; the
+        # values stay parameterised.
+        assignments = ", ".join(f"{name} = %s" for name in fields)
+        cur.execute(
+            f"UPDATE tanks SET {assignments} WHERE id = %s RETURNING {TANK_COLUMNS}",
+            (*fields.values(), tank_id),
+        )
+        return cur.fetchone()
 
 
 @router.delete("/tanks/{tank_id}", status_code=204)
-def delete_tank(tank_id: int):
+def delete_tank(tank_id: int, conn: db.ConnDep):
     """Delete a tank together with its measurement history.
 
     The history goes with it (telemetry.tank_id ON DELETE CASCADE): it
     describes this tank and nothing else. The sensor assigned to it survives,
     unassigned.
     """
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            fetch_tank(cur, tank_id)
-            cur.execute("DELETE FROM tanks WHERE id = %s", (tank_id,))
+    with conn.cursor() as cur:
+        fetch_tank(cur, tank_id)
+        cur.execute("DELETE FROM tanks WHERE id = %s", (tank_id,))
     return Response(status_code=204)
 
 
 @router.get("/tanks/{tank_id}/level", response_model=TankLevel)
-def tank_level_now(tank_id: int):
+def tank_level_now(tank_id: int, conn: db.ConnDep):
     """How full the tank is, derived from its newest reading.
 
     The reading comes from the tank's own history, so a tank whose sensor was
     removed still shows its last known level; device_id is the sensor
     assigned to it now, or null.
     """
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            tank = fetch_tank(cur, tank_id)
+    with conn.cursor() as cur:
+        tank = fetch_tank(cur, tank_id)
 
-            cur.execute("SELECT id FROM devices WHERE tank_id = %s", (tank_id,))
-            sensor = cur.fetchone()
+        cur.execute("SELECT id FROM devices WHERE tank_id = %s", (tank_id,))
+        sensor = cur.fetchone()
 
-            cur.execute(TANK_LEVEL_SQL, (tank_id,))
-            row = cur.fetchone()
-            if row is None:
-                # Two different situations, worth telling apart: nothing is
-                # watching this tank, or something is but has not reported yet.
-                detail = (
-                    f"tank {tank_id} has no readings yet"
-                    if sensor
-                    else f"tank {tank_id} has no device assigned"
-                )
-                raise HTTPException(status_code=404, detail=detail)
-
-            if row["distance_mm"] is None:
-                raise HTTPException(
-                    status_code=404, detail=f"tank {tank_id} has no distance reading yet"
-                )
-
-            calculator = calculators.get(
-                tank["shape"], float(tank["height_cm"]), tank["dimensions"]
+        cur.execute(TANK_LEVEL_SQL, (tank_id,))
+        row = cur.fetchone()
+        if row is None:
+            # Two different situations, worth telling apart: nothing is
+            # watching this tank, or something is but has not reported yet.
+            detail = (
+                f"tank {tank_id} has no readings yet"
+                if sensor
+                else f"tank {tank_id} has no device assigned"
             )
-            level = calculator.level(
-                distance_mm=row["distance_mm"],
-                sensor_offset_mm=row["sensor_offset_mm"],
+            raise HTTPException(status_code=404, detail=detail)
+
+        if row["distance_mm"] is None:
+            raise HTTPException(
+                status_code=404, detail=f"tank {tank_id} has no distance reading yet"
             )
-            return TankLevel(
-                tank_id=tank_id,
-                device_id=sensor["id"] if sensor else None,
-                distance_mm=row["distance_mm"],
-                time=row["time"],
-                environment=Environment.from_row(row),
-                **level,
-            )
+
+        calculator = calculators.get(
+            tank["shape"], float(tank["height_cm"]), tank["dimensions"]
+        )
+        level = calculator.level(
+            distance_mm=row["distance_mm"],
+            sensor_offset_mm=row["sensor_offset_mm"],
+        )
+        return TankLevel(
+            tank_id=tank_id,
+            device_id=sensor["id"] if sensor else None,
+            distance_mm=row["distance_mm"],
+            time=row["time"],
+            environment=Environment.from_row(row),
+            **level,
+        )
 
 
 @router.get("/tanks/{tank_id}/history", response_model=TankHistory)
@@ -187,6 +181,7 @@ def tank_history(
     tank_id: int,
     start: Annotated[datetime, Query(alias="from")],
     end: Annotated[datetime, Query(alias="to")],
+    conn: db.ConnDep,
 ):
     """The tank's history over [from, to), downsampled for a chart.
 
@@ -205,7 +200,6 @@ def tank_history(
     except history.InvalidPeriod as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            tank = fetch_tank(cur, tank_id)
-            return history.read(cur, tank, start, end, now=datetime.now(timezone.utc))
+    with conn.cursor() as cur:
+        tank = fetch_tank(cur, tank_id)
+        return history.read(cur, tank, start, end, now=datetime.now(timezone.utc))

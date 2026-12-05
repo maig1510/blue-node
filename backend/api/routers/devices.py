@@ -57,16 +57,15 @@ def fetch_device(cur, device_id: int) -> dict:
 
 
 @router.get("/devices", response_model=list[Device])
-def list_devices():
+def list_devices(conn: db.ConnDep):
     """Every known device, oldest first."""
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            cur.execute(f"SELECT {DEVICE_COLUMNS} FROM devices ORDER BY id")
-            return cur.fetchall()
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {DEVICE_COLUMNS} FROM devices ORDER BY id")
+        return cur.fetchall()
 
 
 @router.post("/devices", response_model=DeviceRegistration, status_code=201)
-def register_device(device: DeviceCreate, response: Response):
+def register_device(device: DeviceCreate, response: Response, conn: db.ConnDep):
     """Register a node by its MAC during onboarding.
 
     Idempotent per MAC: a MAC that is already registered answers 200 with the
@@ -93,39 +92,37 @@ def register_device(device: DeviceCreate, response: Response):
     # node_id is derived from the MAC the same way init.sql generates it.
     broker.publish_retained(broker.config_topic(device.mac_address.replace(":", "")), broker.CLEAR)
 
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            # DO NOTHING suppresses RETURNING on a conflict, which is exactly
-            # the signal needed here to tell "created" from "already known".
+    with conn.cursor() as cur:
+        # DO NOTHING suppresses RETURNING on a conflict, which is exactly
+        # the signal needed here to tell "created" from "already known".
+        cur.execute(
+            f"""INSERT INTO devices (mac_address) VALUES (%s::macaddr)
+                ON CONFLICT (mac_address) DO NOTHING
+                RETURNING {DEVICE_COLUMNS}""",
+            (device.mac_address,),
+        )
+        row = cur.fetchone()
+        if row is None:
             cur.execute(
-                f"""INSERT INTO devices (mac_address) VALUES (%s::macaddr)
-                    ON CONFLICT (mac_address) DO NOTHING
-                    RETURNING {DEVICE_COLUMNS}""",
+                f"SELECT {DEVICE_COLUMNS} FROM devices WHERE mac_address = %s::macaddr",
                 (device.mac_address,),
             )
             row = cur.fetchone()
-            if row is None:
-                cur.execute(
-                    f"SELECT {DEVICE_COLUMNS} FROM devices WHERE mac_address = %s::macaddr",
-                    (device.mac_address,),
-                )
-                row = cur.fetchone()
-                response.status_code = 200
-            else:
-                log.info("Registered device %s (id %s)", row["node_id"], row["id"])
+            response.status_code = 200
+        else:
+            log.info("Registered device %s (id %s)", row["node_id"], row["id"])
 
     return DeviceRegistration(**row, broker_uri=MQTT_PUBLIC_URI)
 
 
 @router.get("/devices/{device_id}", response_model=Device)
-def get_device(device_id: int):
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            return fetch_device(cur, device_id)
+def get_device(device_id: int, conn: db.ConnDep):
+    with conn.cursor() as cur:
+        return fetch_device(cur, device_id)
 
 
 @router.patch("/devices/{device_id}", response_model=Device)
-def update_device(device_id: int, update: DeviceUpdate):
+def update_device(device_id: int, update: DeviceUpdate, conn: db.ConnDep):
     """Set the device's name and/or the tank it belongs to.
 
     Only the fields actually present in the request body are written, so
@@ -133,33 +130,32 @@ def update_device(device_id: int, update: DeviceUpdate):
     """
     fields = update.model_dump(exclude_unset=True)
 
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            # 404 before the UPDATE so an unknown id is reported as such rather
-            # than silently affecting zero rows.
-            device = fetch_device(cur, device_id)
-            if not fields:
-                return device
+    with conn.cursor() as cur:
+        # 404 before the UPDATE so an unknown id is reported as such rather
+        # than silently affecting zero rows.
+        device = fetch_device(cur, device_id)
+        if not fields:
+            return device
 
-            # Keys come from DeviceUpdate's own field names, never from the
-            # request body, so interpolating them into the SQL is safe; the
-            # values stay parameterised.
-            assignments = ", ".join(f"{name} = %s" for name in fields)
-            try:
-                cur.execute(
-                    f"UPDATE devices SET {assignments} WHERE id = %s RETURNING {DEVICE_COLUMNS}",
-                    (*fields.values(), device_id),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                # devices.tank_id is UNIQUE: one sensor per tank.
-                raise HTTPException(
-                    status_code=409, detail=f"tank {fields.get('tank_id')} already has a sensor"
-                ) from exc
-            return cur.fetchone()
+        # Keys come from DeviceUpdate's own field names, never from the
+        # request body, so interpolating them into the SQL is safe; the
+        # values stay parameterised.
+        assignments = ", ".join(f"{name} = %s" for name in fields)
+        try:
+            cur.execute(
+                f"UPDATE devices SET {assignments} WHERE id = %s RETURNING {DEVICE_COLUMNS}",
+                (*fields.values(), device_id),
+            )
+        except psycopg.errors.UniqueViolation as exc:
+            # devices.tank_id is UNIQUE: one sensor per tank.
+            raise HTTPException(
+                status_code=409, detail=f"tank {fields.get('tank_id')} already has a sensor"
+            ) from exc
+        return cur.fetchone()
 
 
 @router.delete("/devices/{device_id}", status_code=204)
-def delete_device(device_id: int):
+def delete_device(device_id: int, conn: db.ConnDep):
     """Remove a device: the node forgets its configuration, the row goes.
 
     The node is told first, through a retained {"registered": false} on its
@@ -174,35 +170,33 @@ def delete_device(device_id: int):
     Only the device row is deleted: measurements belong to the tank, so the
     tank keeps its history and the next sensor carries it on.
     """
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            device = fetch_device(cur, device_id)
-            broker.publish_retained(broker.config_topic(device["node_id"]), broker.UNREGISTERED)
-            cur.execute("DELETE FROM devices WHERE id = %s", (device_id,))
+    with conn.cursor() as cur:
+        device = fetch_device(cur, device_id)
+        broker.publish_retained(broker.config_topic(device["node_id"]), broker.UNREGISTERED)
+        cur.execute("DELETE FROM devices WHERE id = %s", (device_id,))
     log.info("Removed device %s (id %s)", device["node_id"], device_id)
     return Response(status_code=204)
 
 
 @router.get("/devices/{device_id}/latest", response_model=Reading)
-def device_latest(device_id: int):
+def device_latest(device_id: int, conn: db.ConnDep):
     """Newest reading of one device, whether or not it watches a tank.
 
     Stored on the device row by ingest at most every few seconds, so it can
     lag the sensor slightly.
     """
-    with db.connect() as conn:
-        with conn.cursor() as cur:
-            fetch_device(cur, device_id)
+    with conn.cursor() as cur:
+        fetch_device(cur, device_id)
 
-            cur.execute(DEVICE_LATEST_SQL, (device_id,))
-            row = cur.fetchone()
-            if row is None:
-                raise HTTPException(
-                    status_code=404, detail=f"device {device_id} has no readings yet"
-                )
-            return Reading(
-                device_id=row["device_id"],
-                distance_mm=row["distance_mm"],
-                time=row["time"],
-                environment=Environment.from_row(row),
+        cur.execute(DEVICE_LATEST_SQL, (device_id,))
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(
+                status_code=404, detail=f"device {device_id} has no readings yet"
             )
+        return Reading(
+            device_id=row["device_id"],
+            distance_mm=row["distance_mm"],
+            time=row["time"],
+            environment=Environment.from_row(row),
+        )
