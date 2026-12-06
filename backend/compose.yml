@@ -22,6 +22,21 @@ x-oom-score: &oom-score
 # .env.example); compose refuses to start while one of them is empty.
 # ${NAME:-default} ones are optional.
 
+# How often each healthcheck runs. A container is healthy after its first
+# passing check and unhealthy after three failures in a row; start_period
+# gives a slow first start (the database's first boot runs init.sql) time
+# before failures count. The status is for ordering the start (depends_on
+# below) and for `podman ps`; nothing restarts an unhealthy container.
+# Docker checks every start_interval while starting; podman ignores it, so
+# the interval itself is short enough that `up` does not wait long for the
+# first passing check. The checks themselves cost next to nothing.
+x-healthcheck-timing: &healthcheck-timing
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 2s
+
 # How api and ingest reach the database. The password travels separately, in
 # libpq's own PGPASSWORD, so it can hold any character without having to be
 # URL-encoded into the address.
@@ -43,6 +58,12 @@ services:
 
     ports:
       - "${MQTT_BIND:-0.0.0.0}:1883:1883"
+
+    # Only that the listener accepts connections: an MQTT-level check would
+    # need an account once anonymous clients are refused.
+    healthcheck:
+      <<: *healthcheck-timing
+      test: ["CMD", "nc", "-z", "-w", "3", "127.0.0.1", "1883"]
 
     volumes:
       - ./infra/mosquitto:/mosquitto/config:ro,Z
@@ -79,6 +100,13 @@ services:
 
     # No ports: only api and ingest use the database, over bluenet.
 
+    # Over TCP, as api and ingest connect: while the first boot runs init.sql
+    # the server listens on its socket only, and a socket check would call it
+    # ready before the database exists.
+    healthcheck:
+      <<: *healthcheck-timing
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "blue", "-d", "bluenode"]
+
     volumes:
       - timescale_data:/var/lib/postgresql/data
       # init.sql runs only on the first boot of an empty volume. The folder
@@ -92,6 +120,9 @@ services:
     image: ghcr.io/maig1510/blue-node-ingest:${BLUE_NODE_VERSION:-latest}
     restart: unless-stopped
 
+    # No healthcheck: it listens on nothing, nothing waits for it, and it
+    # reconnects to the broker and the database by itself.
+
     networks:
       - bluenet
 
@@ -102,8 +133,10 @@ services:
       DEVICE_UPDATE_INTERVAL_S: "5"
 
     depends_on:
-      - timescaledb
-      - mosquitto
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
 
   api:
     <<: *oom-score
@@ -129,9 +162,17 @@ services:
     ports:
       - "${API_BIND:-0.0.0.0}:8000:8000"
 
+    # GET /healthz answers without the database or the broker, so this says
+    # the api process serves requests. The image has Python, not curl.
+    healthcheck:
+      <<: *healthcheck-timing
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+
     depends_on:
-      - timescaledb
-      - mosquitto
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
 
 networks:
   bluenet:
