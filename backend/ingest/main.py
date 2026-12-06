@@ -16,6 +16,7 @@ dropped - see devices.py.
 
 import json
 import logging
+import signal
 import time
 
 import paho.mqtt.client as mqtt
@@ -79,7 +80,12 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
 
 def on_disconnect(client, userdata, flags, reason_code, properties):
-    log.warning("Disconnected from broker: %s", reason_code)
+    # Our own disconnect on the way out (see main()) is no cause for alarm;
+    # anything else is a lost connection, which loop_forever() re-establishes.
+    if reason_code.is_failure:
+        log.warning("Disconnected from broker: %s", reason_code)
+    else:
+        log.info("Disconnected from broker")
 
 
 def handle_telemetry(conn, node_id, payload):
@@ -147,7 +153,22 @@ def on_message(client, userdata, msg):
         log.error("Dropping message on %s: %s", msg.topic, exc)
 
 
+def exit_on_sigterm(signum, frame):
+    """Turn SIGTERM into a normal exit, as Ctrl-C already is.
+
+    `podman stop` / `docker stop` send SIGTERM, and Python running as a
+    container's PID 1 ignores it unless it has a handler: the kernel applies
+    no default action to PID 1. Without this, every stop waits out its
+    timeout (10 s) and ends in SIGKILL. Raising here unwinds main() through
+    its finally, wherever it is - waiting for Postgres or in the MQTT loop.
+    """
+    log.info("SIGTERM received, stopping")
+    raise SystemExit(0)
+
+
 def main():
+    signal.signal(signal.SIGTERM, exit_on_sigterm)
+
     userdata = {"conn": connect_pg()}
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, userdata=userdata)
@@ -156,8 +177,16 @@ def main():
     client.on_message = on_message
 
     client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=60)
-    # loop_forever() handles reconnects itself, so there is no retry loop here.
-    client.loop_forever()
+    try:
+        # loop_forever() handles reconnects itself, so there is no retry loop
+        # here; it returns only through an exception (SIGTERM, Ctrl-C).
+        client.loop_forever()
+    finally:
+        # A clean DISCONNECT, so the broker drops the session at once instead
+        # of waiting out the keepalive.
+        client.disconnect()
+        userdata["conn"].close()
+        log.info("Stopped")
 
 
 if __name__ == "__main__":

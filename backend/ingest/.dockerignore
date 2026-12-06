@@ -1,0 +1,10 @@
+# The Dockerfile copies only the application files, but this whole directory
+# is sent to the build, and a __pycache__ inside a copied package would end
+# up in the image.
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+tests/
+requirements-dev.txt
+.venv/
+venv/
