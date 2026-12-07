@@ -17,6 +17,7 @@ build/
 
 # Secrets - compose.yml reads .env, .env.example shows what goes in it
 .env
+.env.*
 *.env
 !.env.example
 
