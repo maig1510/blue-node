@@ -254,3 +254,33 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
     version: str
     api: int
+
+
+class LoginRequest(BaseModel):
+    """Body of POST /auth/login.
+
+    client_name is how the token will be listed among the account's
+    signed-in devices ("Pixel 8"), so each phone can be told apart and
+    signed out on its own. The limits only keep absurd input out; the
+    password is never checked against a policy here.
+    """
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=1024)
+    client_name: str = Field(min_length=1, max_length=100)
+
+
+class AccessToken(BaseModel):
+    """A successful sign-in, shaped like an OAuth 2.0 token response
+    (RFC 6749, section 5.1), so it reads as what it is."""
+
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+
+
+class Me(BaseModel):
+    """GET /me: who the token belongs to, and so what the app may offer."""
+
+    id: int
+    username: str
+    role: Literal["editor", "viewer"]

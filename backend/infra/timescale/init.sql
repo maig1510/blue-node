@@ -287,3 +287,43 @@ SELECT add_continuous_aggregate_policy('telemetry_1h',
 -- chunk; the API never relies on it being there.
 SELECT add_retention_policy('telemetry', drop_after => INTERVAL '30 days');
 SELECT add_retention_policy('telemetry_1m', drop_after => INTERVAL '1 year');
+
+-- ---- Accounts ----------------------------------------------------------------
+--
+-- The people who use the app. There is one household per installation, so
+-- everyone sees the same tanks and devices; the role says what they may
+-- change. An editor sets up and changes devices and tanks; a viewer only
+-- watches. Above both is whoever runs blue-node-admin on the server - not a
+-- row here and not reachable over the network.
+
+CREATE TABLE users (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    -- Kept as typed and shown that way; unique regardless of case (index
+    -- below), and signing in ignores case too.
+    username      TEXT        NOT NULL CHECK (char_length(username) BETWEEN 1 AND 64),
+    -- argon2id in PHC string form: salt and parameters travel with the hash.
+    password_hash TEXT        NOT NULL,
+    role          TEXT        NOT NULL CHECK (role IN ('editor', 'viewer')),
+    -- A disabled account cannot sign in; disabling it also revokes its
+    -- tokens. Kept rather than deleted, e.g. for someone away for a while.
+    disabled      BOOLEAN     NOT NULL DEFAULT FALSE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX users_username_key ON users (lower(username));
+
+-- One row per signed-in app: each phone gets its own token and can be signed
+-- out on its own. Only the token's SHA-256 is stored (see api/auth.py), so
+-- the table holds nothing that would let anyone in.
+CREATE TABLE api_tokens (
+    id           BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id      BIGINT      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- What the app called itself when it signed in ("Pixel 8").
+    name         TEXT        NOT NULL,
+    token_hash   BYTEA       NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Updated at most every few minutes, not on every request.
+    last_used_at TIMESTAMPTZ
+);
+
+CREATE INDEX ON api_tokens (user_id);
