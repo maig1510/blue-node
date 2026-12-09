@@ -14,6 +14,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# blue-node-admin, the account commands (admin_cli.py), on the PATH:
+#   podman compose exec api blue-node-admin --help
+RUN printf '#!/bin/sh\nexec python /app/admin_cli.py "$@"\n' > /usr/local/bin/blue-node-admin \
+ && chmod 755 /usr/local/bin/blue-node-admin
+
 COPY *.py .
 COPY calculators/ ./calculators/
 COPY routers/ ./routers/

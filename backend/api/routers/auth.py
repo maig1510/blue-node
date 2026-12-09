@@ -56,8 +56,9 @@ def login(body: LoginRequest, request: Request, response: Response, conn: db.Con
                         (auth.hash_password(body.password), user["id"]))
 
         token = auth.new_token()
+        # Signing in is the token's first use.
         cur.execute(
-            "INSERT INTO api_tokens (user_id, name, token_hash) VALUES (%s, %s, %s)",
+            "INSERT INTO api_tokens (user_id, name, token_hash, last_used_at) VALUES (%s, %s, %s, now())",
             (user["id"], body.client_name, auth.token_digest(token)),
         )
 

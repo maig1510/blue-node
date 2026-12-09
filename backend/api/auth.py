@@ -16,6 +16,7 @@ Requests carry the token as `Authorization: Bearer <token>` (RFC 6750).
 
 import hashlib
 import logging
+import re
 import secrets
 import threading
 import time
@@ -41,6 +42,33 @@ _hasher = PasswordHasher()
 # as long for an unknown name as for a wrong password and the timing does
 # not tell which names exist.
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(32))
+
+
+# What a new password has to be, after NIST SP 800-63B: long enough, and
+# nothing else - no required character classes, which mostly produce
+# "Password1!". The upper bound only keeps absurd input from the hasher.
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 1024
+
+# A username is one word people can type on a phone: letters (any script),
+# digits, ".", "_" and "-". No spaces, so it cannot look like two names.
+_USERNAME = re.compile(r"[\w.-]{1,64}")
+
+
+def password_problem(password: str) -> str | None:
+    """Why password cannot be set, or None if it can."""
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"the password must have at least {MIN_PASSWORD_LENGTH} characters"
+    if len(password) > MAX_PASSWORD_LENGTH:
+        return f"the password must have at most {MAX_PASSWORD_LENGTH} characters"
+    return None
+
+
+def username_problem(username: str) -> str | None:
+    """Why username cannot be used, or None if it can."""
+    if not _USERNAME.fullmatch(username):
+        return "a username is 1 to 64 letters, digits, '.', '_' or '-'"
+    return None
 
 
 def hash_password(password: str) -> str:

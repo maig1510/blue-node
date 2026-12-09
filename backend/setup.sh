@@ -2,7 +2,7 @@
 # Set up and start a blue-node server: writes .env (see .env.example) and
 # runs the compose stack next to this script.
 #
-#   ./setup.sh            ask, write .env, start
+#   ./setup.sh            ask, write .env, start, create the first account
 #   ./setup.sh --yes      take the suggested answers without asking
 #   ./setup.sh --dev      development from this checkout (compose.dev.yml)
 #   ./setup.sh --no-start only write .env
@@ -10,7 +10,8 @@
 # Safe to run again: the answers already in .env are offered as the
 # defaults, and a password once generated is never replaced - the database
 # took it when it was created, and a new one would lock api and ingest out.
-# Settings it does not ask about (API_BIND, ...) are left as they are.
+# Settings it does not ask about (API_BIND, ...) are left as they are, and
+# the first account is created only while there is none.
 
 set -euo pipefail
 
@@ -21,8 +22,9 @@ assume_yes=false
 dev=false
 start=true
 
+# The comment at the top of this file, up to its first blank line.
 usage() {
-    sed -n '2,13s/^# \{0,1\}//p' "$0"
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
 }
 
 for arg in "$@"; do
@@ -161,6 +163,29 @@ if [ "${compose[0]}" = podman ] && [ -z "${DOCKER_HOST:-}" ]; then
 fi
 
 "${compose[@]}" up -d --wait
+
+# ---- the first account ---------------------------------------------------
+
+# Every later account can be made from the app (an editor invites viewers);
+# the first one only here. Only when there is none yet, so running this
+# again never asks twice.
+admin=("${compose[@]}" exec api blue-node-admin)
+if [ -z "$("${compose[@]}" exec -T api blue-node-admin list-users --quiet)" ]; then
+    if $assume_yes; then
+        say ""
+        say "There is no account yet. Create the first one, an editor, with:"
+        say "  $COMPOSE exec api blue-node-admin create-user <name> --role editor"
+    else
+        say ""
+        say "The first account, an editor: it signs in to the app and can set up"
+        say "devices and tanks and invite others."
+        while :; do
+            name=$(ask "Username" "$(id -un)")
+            # It asks for the password itself, on this terminal.
+            "${admin[@]}" create-user "$name" --role editor && break
+        done
+    fi
+fi
 
 say ""
 say "blue-node is running. In the app, use this server address:"
